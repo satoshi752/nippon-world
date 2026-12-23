@@ -1,4 +1,5 @@
 import { locales } from './locales.js';
+import { voicesAnime } from './voices-anime.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -10,11 +11,14 @@ const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&
 const localeFromBrowser = () => { const code = (navigator.language || 'ru').slice(0, 2).toLowerCase(); return locales[code] ? code : 'en'; };
 let language = stored(KEYS.lang, null) || localeFromBrowser();
 let copy = locales[language] || locales.en;
+let extraCopy = voicesAnime[language] || voicesAnime.en;
 let selectedSeason = currentSeason();
 let selectedCityId = 'tokyo';
 let selectedRegion = 'all';
 let selectedEra = 2;
 let selectedFood = 0;
+let selectedVoice = 'miyazaki';
+let selectedAnime = 0;
 let route = stored(KEYS.route, []);
 if (!Array.isArray(route)) route = [];
 let completed = stored(KEYS.checks, []);
@@ -41,7 +45,7 @@ function money(amount, currency = budgetCurrency) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: currency === 'JPY' ? 0 : 0 }).format(value);
 }
 function t(path) {
-  return path.split('.').reduce((value, key) => value?.[key], copy) ?? path;
+  return path.split('.').reduce((value, key) => value?.[key], copy) ?? path.split('.').reduce((value, key) => value?.[key], extraCopy) ?? path;
 }
 function applyStaticTranslations() {
   $$('[data-t]').forEach(node => { node.textContent = t(node.dataset.t); });
@@ -117,6 +121,35 @@ function renderTimeline() {
   $$('.era-button').forEach(button => button.addEventListener('click', () => { selectedEra = Number(button.dataset.era); renderTimeline(); }));
   const era = copy.eras[selectedEra];
   $('#eraDetail').innerHTML = `<span class="era-detail-label">${escapeHTML(t('timeline.detail'))}</span><div class="era-detail-copy"><h3>${escapeHTML(era.title)}</h3><p>${escapeHTML(era.copy)}</p></div><span class="era-index">0${selectedEra + 1}</span>`;
+}
+
+function renderVoices(animate = false) {
+  const data = extraCopy.voices;
+  const people = data.people;
+  if (!people.some(person => person.id === selectedVoice)) selectedVoice = people[0].id;
+  const person = people.find(item => item.id === selectedVoice);
+  const image = $('#voiceImage');
+  image.src = person.image;
+  image.alt = person.alt;
+  $('#voiceImageNote').textContent = person.credit;
+  $('#voiceIndex').textContent = `${String(people.indexOf(person) + 1).padStart(2, '0')} / ${String(people.length).padStart(2, '0')}`;
+  $('#voiceStory').innerHTML = `<span class="eyebrow dark-eyebrow">${escapeHTML(person.years)} · ${escapeHTML(person.role)}</span><h3>${escapeHTML(person.name)} <span lang="ja">${escapeHTML(person.jp)}</span></h3><p class="voice-bio">${escapeHTML(person.bio)}</p><div class="voice-works"><span class="eyebrow dark-eyebrow">${escapeHTML(data.works)}</span><p>${escapeHTML(person.works)}</p></div><a class="voice-source" href="${escapeHTML(person.link)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(data.readBio)}</span><span>${escapeHTML(person.source)} ↗</span></a>`;
+  $('#voiceIndexList').innerHTML = people.map((item, index) => `<button class="voice-index-item ${item.id === selectedVoice ? 'active' : ''}" type="button" data-voice="${item.id}" aria-pressed="${item.id === selectedVoice}" aria-label="${escapeHTML(data.select)}: ${escapeHTML(item.name)}"><img src="${escapeHTML(item.image)}" alt="" loading="lazy"><span class="voice-index-copy"><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.role)}</small></span><span class="voice-index-number">0${index + 1}</span></button>`).join('');
+  const layout = $('.voice-layout');
+  layout.classList.toggle('is-changing', animate);
+  if (animate) setTimeout(() => layout.classList.remove('is-changing'), 450);
+}
+
+function renderAnime(animate = false) {
+  const data = extraCopy.anime;
+  const films = data.films;
+  selectedAnime = Math.min(Math.max(0, selectedAnime), films.length - 1);
+  const film = films[selectedAnime];
+  const feature = $('#animeFeature');
+  feature.classList.toggle('is-switching', animate);
+  feature.innerHTML = `<div class="anime-poster"><img src="${escapeHTML(film.poster)}" alt="${escapeHTML(film.title)} — ${escapeHTML(data.posterAlt)}" loading="lazy"></div><div class="anime-copy"><span class="eyebrow light-eyebrow">${escapeHTML(data.index)} · ${String(selectedAnime + 1).padStart(2, '0')} / ${String(films.length).padStart(2, '0')} · ${escapeHTML(film.year)}</span><p class="anime-creator">${escapeHTML(film.creator)}</p><h3>${escapeHTML(film.title)}</h3><p class="anime-jp" lang="ja">${escapeHTML(film.jp)}</p><p class="anime-mood">${escapeHTML(film.mood)}</p><a class="anime-watch" href="${escapeHTML(film.link)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(data.watch)}</span><span aria-hidden="true">↗</span></a></div>`;
+  $('#animeIndex').innerHTML = films.map((item, index) => `<button class="anime-index-item ${index === selectedAnime ? 'active' : ''}" type="button" data-anime="${index}" aria-pressed="${index === selectedAnime}"><span class="anime-index-number">0${index + 1}</span><span class="anime-index-title">${escapeHTML(item.title)}</span><span class="anime-index-year">${escapeHTML(item.year)}</span><span class="anime-index-arrow" aria-hidden="true">↗</span></button>`).join('');
+  if (animate) setTimeout(() => feature.classList.remove('is-switching'), 420);
 }
 
 function renderFood() {
@@ -208,7 +241,9 @@ function renderSearch(query = '') {
     ...copy.cities.map(item => ({ title: item.name, detail: item.region, kind: 'city', id: item.id })),
     ...copy.foods.map((item, id) => ({ title: item.name, detail: item.kind, kind: 'food', id })),
     ...copy.seasonsData.map(item => ({ title: item.place, detail: item.time, kind: 'season', id: item.key })),
-    ...copy.eras.map((item, id) => ({ title: item.name, detail: item.date, kind: 'era', id }))
+    ...copy.eras.map((item, id) => ({ title: item.name, detail: item.date, kind: 'era', id })),
+    ...extraCopy.voices.people.map(item => ({ title: item.name, detail: item.role, kind: 'voice', id: item.id })),
+    ...extraCopy.anime.films.map((item, id) => ({ title: item.title, detail: `${item.creator} · ${item.year}`, kind: 'anime', id }))
   ];
   const results = entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase(language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US').includes(q)).slice(0, 8);
   $('#searchResults').innerHTML = results.length ? results.map(item => `<button type="button" class="search-result" data-kind="${item.kind}" data-id="${item.id}"><span>${escapeHTML(item.title)}</span><span>${escapeHTML(item.detail)} ↗</span></button>`).join('') : `<p class="search-empty">${escapeHTML(t('nav.noResults'))}</p>`;
@@ -219,16 +254,21 @@ function renderSearch(query = '') {
     if (kind === 'food') { $('#taste').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => openGallery(Number(id)), 450); }
     if (kind === 'season') { selectedSeason = id; renderSeasons(); $('#seasons').scrollIntoView({ behavior: 'smooth' }); }
     if (kind === 'era') { selectedEra = Number(id); renderTimeline(); $('#culture').scrollIntoView({ behavior: 'smooth' }); }
+    if (kind === 'voice') { selectedVoice = id; renderVoices(); $('#voices').scrollIntoView({ behavior: 'smooth' }); }
+    if (kind === 'anime') { selectedAnime = Number(id); renderAnime(); $('#anime').scrollIntoView({ behavior: 'smooth' }); }
   }));
 }
 
 function renderApp() {
   copy = locales[language] || locales.en;
+  extraCopy = voicesAnime[language] || voicesAnime.en;
   applyStaticTranslations();
   renderSeasons();
   renderMap();
   renderTimeline();
+  renderVoices();
   renderFood();
+  renderAnime();
   renderPlanner();
   renderChecklist();
   renderSearch($('#siteSearch').value);
@@ -248,6 +288,8 @@ function initEvents() {
   $('#siteSearch').addEventListener('input', event => renderSearch(event.target.value));
   $('#searchDialog').addEventListener('click', event => { if (event.target === $('#searchDialog')) $('#searchDialog').close(); });
   $('#seasonTabs').addEventListener('click', event => { const button = event.target.closest('[data-season]'); if (!button) return; selectedSeason = button.dataset.season; renderSeasons(); });
+  $('#voiceIndexList').addEventListener('click', event => { const button = event.target.closest('[data-voice]'); if (!button || button.dataset.voice === selectedVoice) return; selectedVoice = button.dataset.voice; renderVoices(true); });
+  $('#animeIndex').addEventListener('click', event => { const button = event.target.closest('[data-anime]'); if (!button || Number(button.dataset.anime) === selectedAnime) return; selectedAnime = Number(button.dataset.anime); renderAnime(true); });
   $('#regionFilter').addEventListener('change', event => {
     selectedRegion = event.target.value;
     if (selectedRegion !== 'all' && findCity(selectedCityId).region !== selectedRegion) selectedCityId = copy.cities.find(city => city.region === selectedRegion)?.id || selectedCityId;
