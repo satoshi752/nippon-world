@@ -54,10 +54,30 @@
 .city-note-label { color:#b8a577; text-transform:uppercase; letter-spacing:.12em; font-size:8px; }
 .city-day ol { margin:12px 0 0; padding:0; list-style:none; }
 .city-day li { display:grid; grid-template-columns:1fr auto; gap:10px; align-items:center; padding:9px 0; border-bottom:1px solid rgba(245,241,232,.12); color:rgba(245,241,232,.78); font-size:11px; line-height:1.55; }
+.city-route-stop { min-width:0; }
+.route-stop-meta { display:flex; flex-wrap:wrap; gap:6px 16px; color:#d5c18b; font-size:9px; letter-spacing:.04em; }
+.city-route-stop p { margin:5px 0 0; }
 .city-day li button { border:0; background:none; color:#d5c18b; display:flex; gap:5px; align-items:center; font-size:9px; cursor:pointer; }
 .city-note-pair { display:grid; gap:14px; }
 .city-note-pair p { margin:8px 0 0; color:rgba(245,241,232,.7); font-size:11px; line-height:1.65; }
 .city-source { grid-column:1/-1; justify-self:start; color:#c6b784; font-size:9px; text-decoration:none; border-bottom:1px solid rgba(198,183,132,.35); padding-bottom:5px; }
+.route-directions { display:block; width:max-content; margin-top:5px; color:#c6b784; font-size:9px; text-decoration:none; border-bottom:1px solid rgba(198,183,132,.3); padding-bottom:3px; }
+.place-facts { grid-column:1/-1; padding:24px; background:rgba(245,241,232,.055); border:1px solid rgba(245,241,232,.13); }
+.place-facts-top { display:flex; justify-content:space-between; align-items:start; gap:15px; }
+.place-facts-top h4 { margin:8px 0 0; font:400 25px/1.2 var(--serif); }
+.place-facts-top > a,.place-map-link { color:#d5c18b; font-size:9px; text-decoration:none; border-bottom:1px solid rgba(213,193,139,.4); padding-bottom:5px; }
+.place-facts dl { display:grid; grid-template-columns:1fr 1fr; gap:17px 26px; margin:23px 0; }
+.place-facts dl > div { min-width:0; }
+.place-facts dt { color:#b8a577; text-transform:uppercase; letter-spacing:.12em; font-size:8px; }
+.place-facts dd { margin:7px 0 0; color:rgba(245,241,232,.8); font-size:11px; line-height:1.65; overflow-wrap:anywhere; }
+.place-map-link { display:inline-block; margin-bottom:18px; }
+.nearby-map-links { display:flex; flex-wrap:wrap; gap:8px; }
+.nearby-map-links a { color:rgba(245,241,232,.78); border:1px solid rgba(245,241,232,.2); padding:9px 11px; font-size:9px; text-decoration:none; transition:background .2s,border-color .2s; }
+.nearby-map-links a:hover { background:rgba(245,241,232,.08); border-color:#d5c18b; }
+.live-map-note { margin:11px 0 0; color:rgba(245,241,232,.5); font-size:9px; line-height:1.5; }
+.sync-state { flex-basis:100%; margin:0; color:#9c4b3e; font-size:10px; }
+.sync-state.is-active { color:#55725c; }
+.sync-help { flex-basis:100%; margin:-3px 0 0; color:#77766f; font-size:9px; line-height:1.5; }
 .saved-places-block { margin:16px 0; border-top:1px solid rgba(16,24,32,.15); padding-top:15px; }
 .saved-places-block h3 { margin:0 0 8px; font:400 18px var(--serif); }
 .saved-places-block ul { list-style:none; margin:0; padding:0; }
@@ -65,7 +85,7 @@
 .saved-places-block li button { border:0; background:none; cursor:pointer; font-size:18px; }
 .saved-empty { color:#77766f; }
 .route-footer { flex-wrap:wrap; }
-@media(max-width:700px) { .guide-heading { margin-bottom:30px; } .guide-heading .display-title { font-size:clamp(2.7rem,10vw,4rem); } .guide-layout { grid-template-columns:1fr; gap:27px; } .guide-detail { min-height:0; padding:26px 21px; } .guide-detail h3 { margin-top:22px; } .guide-detail ul { font-size:11px; } .guide-topic { min-height:50px; } .guide-topic strong { font-size:16px; } .city-notes { grid-template-columns:1fr; gap:15px; } .city-notes-head,.city-source { grid-column:auto; } .city-notes-head { display:block; } .city-notes-head h4 { margin-top:8px; } .city-day li { grid-template-columns:1fr; gap:5px; } .city-day li button { justify-self:start; min-height:30px; } }
+@media(max-width:700px) { .guide-heading { margin-bottom:30px; } .guide-heading .display-title { font-size:clamp(2.7rem,10vw,4rem); } .guide-layout { grid-template-columns:1fr; gap:27px; } .guide-detail { min-height:0; padding:26px 21px; } .guide-detail h3 { margin-top:22px; } .guide-detail ul { font-size:11px; } .guide-topic { min-height:50px; } .guide-topic strong { font-size:16px; } .city-notes { grid-template-columns:1fr; gap:15px; } .city-notes-head,.city-source,.place-facts { grid-column:auto; } .city-notes-head { display:block; } .city-notes-head h4 { margin-top:8px; } .city-day li { grid-template-columns:1fr; gap:5px; } .city-day li button { justify-self:start; min-height:30px; } .place-facts { padding:18px 15px; } .place-facts-top { display:block; } .place-facts-top>a { display:inline-block; margin-top:14px; } .place-facts dl { grid-template-columns:1fr; gap:14px; margin:18px 0; } .nearby-map-links a { min-height:36px; display:inline-flex; align-items:center; } .route-footer { align-items:flex-start; } }
 .voice-portrait {
   height: clamp(430px, 48vw, 600px);
   position: relative;
