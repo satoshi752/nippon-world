@@ -1,7 +1,7 @@
 import { locales } from './locales.js';
 import { voicesAnime } from './voices-anime.js';
-import { travelContent } from './travel-content.js';
-import { destinationData } from './destination-data.js';
+import { travelContent } from './travel-content.js?v=20261223-2';
+import { destinationData } from './destination-data.js?v=20261223-2';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
