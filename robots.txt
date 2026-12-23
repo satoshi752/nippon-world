@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+Sitemap: https://nippon-world.example/sitemap.xml
+
