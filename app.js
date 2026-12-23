@@ -1,9 +1,10 @@
 import { locales } from './locales.js';
 import { voicesAnime } from './voices-anime.js';
+import { travelContent } from './travel-content.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1' };
+const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1', places: 'nippon-saved-places-v1' };
 const stored = (key, fallback) => { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
 const imageUrl = (id, width = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
@@ -12,6 +13,7 @@ const localeFromBrowser = () => { const code = (navigator.language || 'ru').slic
 let language = stored(KEYS.lang, null) || localeFromBrowser();
 let copy = locales[language] || locales.en;
 let extraCopy = voicesAnime[language] || voicesAnime.en;
+let guideCopy = travelContent[language] || travelContent.en;
 let selectedSeason = currentSeason();
 let selectedCityId = 'tokyo';
 let selectedRegion = 'all';
@@ -26,6 +28,9 @@ if (!Array.isArray(completed)) completed = [];
 let budgetCurrency = stored(KEYS.currency, 'JPY');
 let exchangeRate = Number(stored(KEYS.rate, 1)) || 1;
 let tripDays = Number(stored(KEYS.days, 7)) || 7;
+let savedPlaces = stored(KEYS.places, []);
+if (!Array.isArray(savedPlaces)) savedPlaces = [];
+let selectedGuideTopic = 'transport';
 let toastTimer;
 
 function currentSeason() {
@@ -45,7 +50,7 @@ function money(amount, currency = budgetCurrency) {
   return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: currency === 'JPY' ? 0 : 0 }).format(value);
 }
 function t(path) {
-  return path.split('.').reduce((value, key) => value?.[key], copy) ?? path.split('.').reduce((value, key) => value?.[key], extraCopy) ?? path;
+  return path.split('.').reduce((value, key) => value?.[key], copy) ?? path.split('.').reduce((value, key) => value?.[key], extraCopy) ?? path.split('.').reduce((value, key) => value?.[key], guideCopy) ?? path;
 }
 function applyStaticTranslations() {
   $$('[data-t]').forEach(node => { node.textContent = t(node.dataset.t); });
@@ -54,6 +59,13 @@ function applyStaticTranslations() {
   $$('[data-alt-t]').forEach(node => { node.alt = t(node.dataset.altT); });
   $('#languageSelect').value = language;
   $('#languageSelect').setAttribute('aria-label', t('nav.language'));
+  $$('[data-guide-nav]').forEach(node => { node.textContent = guideCopy.nav; });
+  $('#guideOverline').textContent = guideCopy.guide.overline;
+  $('#guideTitle').textContent = guideCopy.guide.title;
+  $('#guideIntro').textContent = guideCopy.guide.body;
+  $('#guideTopics').setAttribute('aria-label', guideCopy.guide.select);
+  $('#savedPlacesTitle').textContent = language === 'ja' ? '保存した場所' : language === 'en' ? 'Saved places' : 'Сохранённые места';
+  $('#shareRoute').textContent = guideCopy.share;
   document.documentElement.lang = copy.code;
   document.title = copy.metaTitle;
   $('meta[name="description"]').content = copy.metaDescription;
@@ -109,12 +121,22 @@ function renderMap() {
     });
   }
   const city = findCity(selectedCityId);
+  const details = guideCopy.cities[city.id];
   const included = route.includes(city.id);
-  $('#cityPanel').innerHTML = `<div class="city-photo"><img src="${imageUrl(city.img, 850)}" alt="${escapeHTML(city.name)} — ${escapeHTML(city.region)}" loading="lazy"><span class="city-photo-label">${escapeHTML(city.region)} · ${escapeHTML(t('map.prefecture'))}</span></div><div class="city-info"><div class="city-topline"><span class="city-region">${escapeHTML(t('map.region'))} · ${escapeHTML(city.region)}</span><span class="city-jp" lang="ja">${escapeHTML(city.jp)}</span></div><h3>${escapeHTML(city.name)}</h3><span class="city-type">${escapeHTML(city.type)}</span><p>${escapeHTML(city.text)}</p><div class="city-actions"><button class="city-add" type="button" data-add-city="${city.id}" aria-pressed="${included}"><span>${escapeHTML(included ? t('map.added') : t('map.add'))}</span><span aria-hidden="true">${included ? '✓' : '+'}</span></button><span class="city-distance">${escapeHTML(t('map.distance'))} ${escapeHTML(city.dist)}</span></div></div>`;
+  $('#cityPanel').innerHTML = `<div class="city-photo"><img src="${imageUrl(city.img, 850)}" alt="${escapeHTML(city.name)} — ${escapeHTML(city.region)}" loading="lazy"><span class="city-photo-label">${escapeHTML(city.region)} · ${escapeHTML(t('map.prefecture'))}</span></div><div class="city-info"><div class="city-topline"><span class="city-region">${escapeHTML(t('map.region'))} · ${escapeHTML(city.region)}</span><span class="city-jp" lang="ja">${escapeHTML(city.jp)}</span></div><h3>${escapeHTML(city.name)}</h3><span class="city-type">${escapeHTML(city.type)}</span><p>${escapeHTML(city.text)}</p><div class="city-actions"><button class="city-add" type="button" data-add-city="${city.id}" aria-pressed="${included}"><span>${escapeHTML(included ? t('map.added') : t('map.add'))}</span><span aria-hidden="true">${included ? '✓' : '+'}</span></button><span class="city-distance">${escapeHTML(t('map.distance'))} ${escapeHTML(city.dist)}</span></div></div><section class="city-notes"><div class="city-notes-head"><span class="eyebrow dark-eyebrow">${escapeHTML(guideCopy.cities)}</span><h4>${escapeHTML(guideCopy.areas)} · ${escapeHTML(details.areas)}</h4></div><div class="city-day"><span class="city-note-label">${escapeHTML(guideCopy.route)}</span><ol>${details.day.map((stop, index) => { const key = `${city.id}-${index}`; const saved = savedPlaces.includes(key); return `<li><span>${escapeHTML(stop)}</span><button type="button" data-save-place="${key}" aria-pressed="${saved}" title="${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}">${saved ? '✓' : '+'}<span>${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}</span></button></li>`; }).join('')}</ol></div><div class="city-note-pair"><div><span class="city-note-label">${escapeHTML(guideCopy.season)}</span><p>${escapeHTML(details.season)}</p></div><div><span class="city-note-label">${escapeHTML(guideCopy.local)}</span><p>${escapeHTML(details.local)}</p></div></div><a class="city-source" href="${escapeHTML(details.source)}" target="_blank" rel="noopener noreferrer">${escapeHTML(guideCopy.source)} ↗</a></section>`;
   $('[data-add-city]', $('#cityPanel')).addEventListener('click', () => addCity(city.id));
+  $$('[data-save-place]', $('#cityPanel')).forEach(button => button.addEventListener('click', () => toggleSavedPlace(button.dataset.savePlace)));
   renderCityPicker();
 }
 function selectCity(id) { selectedCityId = id; renderMap(); }
+function toggleSavedPlace(id) { savedPlaces = savedPlaces.includes(id) ? savedPlaces.filter(item => item !== id) : [...savedPlaces, id]; write(KEYS.places, savedPlaces); renderMap(); renderPlanner(); }
+
+function renderGuide() {
+  const topic = guideCopy.guide.topics.find(item => item.id === selectedGuideTopic) || guideCopy.guide.topics[0];
+  $('#guideContent').innerHTML = `<div class="guide-detail"><span class="eyebrow light-eyebrow">${escapeHTML(guideCopy.guide.overline)} · 0${guideCopy.guide.topics.indexOf(topic) + 1}</span><h3>${escapeHTML(topic.name)}</h3><p>${escapeHTML(topic.summary)}</p><ul>${topic.points.map(point => `<li>${escapeHTML(point)}</li>`).join('')}</ul><a href="${escapeHTML(topic.url)}" target="_blank" rel="noopener noreferrer">${escapeHTML(topic.source)} ↗</a></div>`;
+  $('#guideContent').querySelector('.guide-detail').setAttribute('aria-label', topic.name);
+  $('#guideTopics').innerHTML = guideCopy.guide.topics.map((item, index) => `<button type="button" class="guide-topic ${item.id === topic.id ? 'active' : ''}" data-guide-topic="${item.id}" aria-pressed="${item.id === topic.id}"><span>0${index + 1}</span><strong>${escapeHTML(item.name)}</strong><span aria-hidden="true">↗</span></button>`).join('');
+}
 
 function renderTimeline() {
   $('#timeline').innerHTML = copy.eras.map((era, index) => `<button class="era-button ${index === selectedEra ? 'active' : ''}" type="button" aria-pressed="${index === selectedEra}" data-era="${index}"><span class="era-date">${escapeHTML(era.date)}</span><span class="era-name">${escapeHTML(era.name)}</span><span class="era-jp" lang="ja">${escapeHTML(era.jp)}</span></button>`).join('');
@@ -134,6 +156,8 @@ function renderVoices(animate = false) {
   $('#voiceImageNote').textContent = person.credit;
   $('#voiceIndex').textContent = `${String(people.indexOf(person) + 1).padStart(2, '0')} / ${String(people.length).padStart(2, '0')}`;
   $('#voiceStory').innerHTML = `<span class="eyebrow dark-eyebrow">${escapeHTML(person.years)} · ${escapeHTML(person.role)}</span><h3>${escapeHTML(person.name)} <span lang="ja">${escapeHTML(person.jp)}</span></h3><p class="voice-bio">${escapeHTML(person.bio)}</p><div class="voice-works"><span class="eyebrow dark-eyebrow">${escapeHTML(data.works)}</span><p>${escapeHTML(person.works)}</p></div><a class="voice-source" href="${escapeHTML(person.link)}" target="_blank" rel="noopener noreferrer"><span>${escapeHTML(data.readBio)}</span><span>${escapeHTML(person.source)} ↗</span></a>`;
+  const links = guideCopy.voiceLinks[person.id];
+  if (links) $('#voiceStory').insertAdjacentHTML('beforeend', `<div class="voice-related"><span class="eyebrow dark-eyebrow">${escapeHTML(guideCopy.nav)}</span><div><button type="button" data-related-city="${links.city}">${escapeHTML(guideCopy.placeLabels.city)} · ${escapeHTML(findCity(links.city).name)} ↗</button>${links.film !== undefined ? `<button type="button" data-related-anime="${links.film}">${escapeHTML(guideCopy.placeLabels.film)} ↗</button>` : ''}${person.id === 'miyazaki' ? `<a href="https://www.ghibli-museum.jp/en/" target="_blank" rel="noopener noreferrer">${escapeHTML(guideCopy.placeLabels.museum)} ↗</a>` : ''}</div></div>`);
   $('#voiceIndexList').innerHTML = people.map((item, index) => `<button class="voice-index-item ${item.id === selectedVoice ? 'active' : ''}" type="button" data-voice="${item.id}" aria-pressed="${item.id === selectedVoice}" aria-label="${escapeHTML(data.select)}: ${escapeHTML(item.name)}"><img src="${escapeHTML(item.image)}" alt="" loading="lazy"><span class="voice-index-copy"><strong>${escapeHTML(item.name)}</strong><small>${escapeHTML(item.role)}</small></span><span class="voice-index-number">0${index + 1}</span></button>`).join('');
   const layout = $('.voice-layout');
   layout.classList.toggle('is-changing', animate);
@@ -187,7 +211,39 @@ function renderPlanner() {
     $$('[data-remove]').forEach(button => button.addEventListener('click', () => removeCity(button.dataset.remove)));
   }
   $('#routeSaved').textContent = route.length ? t('planner.save') : '';
+  const placeRows = savedPlaces.map(key => {
+    const [cityId, stopIndex] = key.split('-');
+    const detail = guideCopy.cities[cityId];
+    return detail?.day[Number(stopIndex)] ? `<li><span><strong>${escapeHTML(findCity(cityId).name)}</strong> · ${escapeHTML(detail.day[Number(stopIndex)])}</span><button type="button" data-unsave-place="${escapeHTML(key)}" aria-label="${escapeHTML(guideCopy.savedPlace)}">×</button></li>` : '';
+  }).join('');
+  $('#savedPlaces').innerHTML = placeRows || `<li class="saved-empty">${escapeHTML(guideCopy.share === 'Copy trip link' ? 'Save stops from a city guide to see them here.' : guideCopy.share === '旅のリンクをコピー' ? '街のガイドから場所を保存すると、ここに表示されます。' : 'Сохраняйте остановки из городских маршрутов — они появятся здесь.')}</li>`;
+  $$('[data-unsave-place]').forEach(button => button.addEventListener('click', () => toggleSavedPlace(button.dataset.unsavePlace)));
   renderBudget();
+}
+
+async function sharePlan() {
+  const payload = { v: 1, r: route, p: savedPlaces, c: budgetCurrency, x: exchangeRate, d: tripDays };
+  const token = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  const url = new URL(location.href); url.searchParams.set('plan', token);
+  try { await navigator.clipboard.writeText(url.toString()); showToast(guideCopy.copied); }
+  catch { const input = document.createElement('textarea'); input.value = url.toString(); input.style.position = 'fixed'; input.style.opacity = '0'; document.body.append(input); input.select(); const ok = document.execCommand('copy'); input.remove(); showToast(ok ? guideCopy.copied : guideCopy.shareError); }
+}
+function importSharedPlan() {
+  const token = new URL(location.href).searchParams.get('plan');
+  if (!token) return;
+  try {
+    const raw = decodeURIComponent(escape(atob(token.replace(/-/g, '+').replace(/_/g, '/'))));
+    const data = JSON.parse(raw);
+    if (data.v !== 1) return;
+    const ids = new Set(locales.en.cities.map(city => city.id));
+    route = Array.isArray(data.r) ? [...new Set(data.r.filter(id => ids.has(id)))].slice(0, 9) : route;
+    savedPlaces = Array.isArray(data.p) ? [...new Set(data.p.filter(key => { const [id, index] = String(key).split('-'); return ids.has(id) && Number(index) >= 0 && Number(index) < 3; }))].slice(0, 30) : savedPlaces;
+    budgetCurrency = ['JPY', 'USD', 'EUR', 'RUB'].includes(data.c) ? data.c : budgetCurrency;
+    exchangeRate = Number(data.x) > 0 ? Number(data.x) : exchangeRate;
+    tripDays = Math.min(60, Math.max(1, Number(data.d) || tripDays));
+    write(KEYS.route, route); write(KEYS.places, savedPlaces); write(KEYS.currency, budgetCurrency); write(KEYS.rate, exchangeRate); write(KEYS.days, tripDays);
+    const clean = new URL(location.href); clean.searchParams.delete('plan'); history.replaceState(null, '', clean);
+  } catch { /* malformed share link: keep the current local plan */ }
 }
 
 function renderBudget() {
@@ -262,6 +318,7 @@ function renderSearch(query = '') {
 function renderApp() {
   copy = locales[language] || locales.en;
   extraCopy = voicesAnime[language] || voicesAnime.en;
+  guideCopy = travelContent[language] || travelContent.en;
   applyStaticTranslations();
   renderSeasons();
   renderMap();
@@ -269,6 +326,7 @@ function renderApp() {
   renderVoices();
   renderFood();
   renderAnime();
+  renderGuide();
   renderPlanner();
   renderChecklist();
   renderSearch($('#siteSearch').value);
@@ -290,6 +348,19 @@ function initEvents() {
   $('#seasonTabs').addEventListener('click', event => { const button = event.target.closest('[data-season]'); if (!button) return; selectedSeason = button.dataset.season; renderSeasons(); });
   $('#voiceIndexList').addEventListener('click', event => { const button = event.target.closest('[data-voice]'); if (!button || button.dataset.voice === selectedVoice) return; selectedVoice = button.dataset.voice; renderVoices(true); });
   $('#animeIndex').addEventListener('click', event => { const button = event.target.closest('[data-anime]'); if (!button || Number(button.dataset.anime) === selectedAnime) return; selectedAnime = Number(button.dataset.anime); renderAnime(true); });
+  $('#guideTopics').addEventListener('click', event => { const button = event.target.closest('[data-guide-topic]'); if (!button) return; selectedGuideTopic = button.dataset.guideTopic; renderGuide(); });
+  $('#cityPanel').addEventListener('click', event => {
+    const cityButton = event.target.closest('[data-related-city]');
+    const animeButton = event.target.closest('[data-related-anime]');
+    if (cityButton) { selectCity(cityButton.dataset.relatedCity); $('#discover').scrollIntoView({ behavior: 'smooth' }); }
+    if (animeButton) { selectedAnime = Number(animeButton.dataset.relatedAnime); renderAnime(); $('#anime').scrollIntoView({ behavior: 'smooth' }); }
+  });
+  $('#voiceStory').addEventListener('click', event => {
+    const cityButton = event.target.closest('[data-related-city]');
+    const animeButton = event.target.closest('[data-related-anime]');
+    if (cityButton) { selectCity(cityButton.dataset.relatedCity); $('#discover').scrollIntoView({ behavior: 'smooth' }); }
+    if (animeButton) { selectedAnime = Number(animeButton.dataset.relatedAnime); renderAnime(); $('#anime').scrollIntoView({ behavior: 'smooth' }); }
+  });
   $('#regionFilter').addEventListener('change', event => {
     selectedRegion = event.target.value;
     if (selectedRegion !== 'all' && findCity(selectedCityId).region !== selectedRegion) selectedCityId = copy.cities.find(city => city.region === selectedRegion)?.id || selectedCityId;
@@ -303,6 +374,7 @@ function initEvents() {
   $('#exchangeRate').addEventListener('input', event => { const value = Number(event.target.value); if (value > 0) { exchangeRate = value; write(KEYS.rate, exchangeRate); renderBudget(); } });
   $('#tripDays').addEventListener('input', event => { tripDays = Math.min(60, Math.max(1, Number(event.target.value) || 1)); write(KEYS.days, tripDays); renderBudget(); });
   $('#clearRoute').addEventListener('click', () => { if (!route.length) return; route = []; write(KEYS.route, route); renderPlanner(); renderMap(); });
+  $('#shareRoute').addEventListener('click', sharePlan);
   $('#resetChecklist').addEventListener('click', () => { completed = []; write(KEYS.checks, completed); renderChecklist(); });
   $('#openGallery').addEventListener('click', () => openGallery(0));
   $('#galleryClose').addEventListener('click', () => $('#galleryDialog').close());
@@ -410,4 +482,6 @@ async function loadThreeScene(host, mobile) {
 renderApp();
 initEvents();
 initThreeScene();
+importSharedPlan();
+renderApp();
 
