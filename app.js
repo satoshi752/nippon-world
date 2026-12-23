@@ -1,0 +1,371 @@
+import { locales } from './locales.js';
+
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1' };
+const stored = (key, fallback) => { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const imageUrl = (id, width = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
+const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
+const localeFromBrowser = () => { const code = (navigator.language || 'ru').slice(0, 2).toLowerCase(); return locales[code] ? code : 'en'; };
+let language = stored(KEYS.lang, null) || localeFromBrowser();
+let copy = locales[language] || locales.en;
+let selectedSeason = currentSeason();
+let selectedCityId = 'tokyo';
+let selectedRegion = 'all';
+let selectedEra = 2;
+let selectedFood = 0;
+let route = stored(KEYS.route, []);
+if (!Array.isArray(route)) route = [];
+let completed = stored(KEYS.checks, []);
+if (!Array.isArray(completed)) completed = [];
+let budgetCurrency = stored(KEYS.currency, 'JPY');
+let exchangeRate = Number(stored(KEYS.rate, 1)) || 1;
+let tripDays = Number(stored(KEYS.days, 7)) || 7;
+let toastTimer;
+
+function currentSeason() {
+  const month = new Date().getMonth();
+  if ([2, 3, 4].includes(month)) return 'spring';
+  if ([5, 6, 7].includes(month)) return 'summer';
+  if ([8, 9, 10].includes(month)) return 'autumn';
+  return 'winter';
+}
+function formatNumber(number, options = {}) {
+  const locale = language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US';
+  return new Intl.NumberFormat(locale, options).format(number);
+}
+function money(amount, currency = budgetCurrency) {
+  const value = currency === 'JPY' ? amount : amount / exchangeRate;
+  const locale = language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US';
+  return new Intl.NumberFormat(locale, { style: 'currency', currency, maximumFractionDigits: currency === 'JPY' ? 0 : 0 }).format(value);
+}
+function t(path) {
+  return path.split('.').reduce((value, key) => value?.[key], copy) ?? path;
+}
+function applyStaticTranslations() {
+  $$('[data-t]').forEach(node => { node.textContent = t(node.dataset.t); });
+  $$('[data-t-html]').forEach(node => { node.innerHTML = t(node.dataset.tHtml); });
+  $$('[data-aria-t]').forEach(node => { node.setAttribute('aria-label', t(node.dataset.ariaT)); });
+  $$('[data-alt-t]').forEach(node => { node.alt = t(node.dataset.altT); });
+  $('#languageSelect').value = language;
+  $('#languageSelect').setAttribute('aria-label', t('nav.language'));
+  document.documentElement.lang = copy.code;
+  document.title = copy.metaTitle;
+  $('meta[name="description"]').content = copy.metaDescription;
+  $('meta[property="og:title"]').content = copy.metaTitle;
+  $('meta[property="og:description"]').content = copy.metaDescription;
+  const skip = $('.skip-link');
+  skip.textContent = t('nav.skip');
+  $('#siteSearch').placeholder = language === 'ja' ? '東京、抹茶、秋…' : language === 'en' ? 'Tokyo, matcha, autumn…' : 'Токио, матча, осень…';
+  $('#menuToggle').setAttribute('aria-label', t('nav.menu'));
+  $('#searchOpen').setAttribute('aria-label', t('nav.search'));
+  $('#mobileNav').setAttribute('aria-label', t('nav.menu'));
+  $('#galleryClose').setAttribute('aria-label', t('culture.closeGallery'));
+  $('#galleryPrev').setAttribute('aria-label', t('culture.previousImage'));
+  $('#galleryNext').setAttribute('aria-label', t('culture.nextImage'));
+  $('#mobileNav').classList.remove('open');
+  $('#menuToggle').setAttribute('aria-expanded', 'false');
+}
+
+function renderSeasons() {
+  const names = { spring: t('seasons.spring'), summer: t('seasons.summer'), autumn: t('seasons.autumn'), winter: t('seasons.winter') };
+  $('#seasonTabs').innerHTML = copy.seasonsData.map((item, index) => `<button class="season-tab ${item.key === selectedSeason ? 'active' : ''}" type="button" role="tab" aria-selected="${item.key === selectedSeason}" aria-controls="seasonFeature" data-season="${item.key}"><span>${escapeHTML(names[item.key])}</span><span>0${index + 1}</span></button>`).join('');
+  const item = copy.seasonsData.find(value => value.key === selectedSeason) || copy.seasonsData[0];
+  $('#seasonFeature').innerHTML = `<img src="${imageUrl(item.img, 1500)}" alt="${escapeHTML(t('seasons.imageAlt'))}" loading="eager"><div class="season-copy"><span class="eyebrow light-eyebrow">${escapeHTML(t('seasons.place'))}</span><h3 class="season-place">${escapeHTML(item.place)}</h3><p class="season-summary">${escapeHTML(item.summary)}</p><a class="season-explore" href="#discover"><span>${escapeHTML(t('seasons.explore'))}</span><span aria-hidden="true">↘</span></a><div class="season-meta">${escapeHTML(item.time)}</div></div>`;
+  $('#seasonCurrent').textContent = names[selectedSeason];
+}
+
+function findCity(id) { return copy.cities.find(city => city.id === id) || copy.cities[0]; }
+function addCity(id) {
+  if (!route.includes(id)) {
+    route = [...route, id];
+    write(KEYS.route, route);
+    renderPlanner();
+    showToast(t('planner.save'));
+  }
+  renderMap();
+}
+function renderMap() {
+  const markers = $('#mapMarkers');
+  const regions = [...new Set(copy.cities.map(city => city.region))];
+  $('#regionFilter').innerHTML = `<option value="all">${escapeHTML(t('map.allRegions'))}</option>${regions.map(region => `<option value="${escapeHTML(region)}">${escapeHTML(region)}</option>`).join('')}`;
+  $('#regionFilter').value = regions.includes(selectedRegion) ? selectedRegion : 'all';
+  selectedRegion = $('#regionFilter').value;
+  if (markers) {
+    markers.innerHTML = copy.cities.filter(city => selectedRegion === 'all' || city.region === selectedRegion).map(city => {
+      const x = city.x * 7.6, y = city.y * 5.2;
+      const offsetX = city.x > 62 ? -7 : 8;
+      const anchor = city.x > 62 ? 'end' : 'start';
+      return `<g class="map-marker ${city.id === selectedCityId ? 'active' : ''}" data-city="${city.id}" tabindex="0" role="button" aria-label="${escapeHTML(city.name)}"><circle class="marker-halo" cx="${x}" cy="${y}" r="10"></circle><circle class="marker-dot" cx="${x}" cy="${y}" r="3.5"></circle><text x="${x + offsetX}" y="${y - 10}" text-anchor="${anchor}">${escapeHTML(city.name)}</text></g>`;
+    }).join('');
+    $$('.map-marker', markers).forEach(marker => {
+      marker.addEventListener('click', () => selectCity(marker.dataset.city));
+      marker.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); selectCity(marker.dataset.city); } });
+    });
+  }
+  const city = findCity(selectedCityId);
+  const included = route.includes(city.id);
+  $('#cityPanel').innerHTML = `<div class="city-photo"><img src="${imageUrl(city.img, 850)}" alt="${escapeHTML(city.name)} — ${escapeHTML(city.region)}" loading="lazy"><span class="city-photo-label">${escapeHTML(city.region)} · ${escapeHTML(t('map.prefecture'))}</span></div><div class="city-info"><div class="city-topline"><span class="city-region">${escapeHTML(t('map.region'))} · ${escapeHTML(city.region)}</span><span class="city-jp" lang="ja">${escapeHTML(city.jp)}</span></div><h3>${escapeHTML(city.name)}</h3><span class="city-type">${escapeHTML(city.type)}</span><p>${escapeHTML(city.text)}</p><div class="city-actions"><button class="city-add" type="button" data-add-city="${city.id}" aria-pressed="${included}"><span>${escapeHTML(included ? t('map.added') : t('map.add'))}</span><span aria-hidden="true">${included ? '✓' : '+'}</span></button><span class="city-distance">${escapeHTML(t('map.distance'))} ${escapeHTML(city.dist)}</span></div></div>`;
+  $('[data-add-city]', $('#cityPanel')).addEventListener('click', () => addCity(city.id));
+  renderCityPicker();
+}
+function selectCity(id) { selectedCityId = id; renderMap(); }
+
+function renderTimeline() {
+  $('#timeline').innerHTML = copy.eras.map((era, index) => `<button class="era-button ${index === selectedEra ? 'active' : ''}" type="button" aria-pressed="${index === selectedEra}" data-era="${index}"><span class="era-date">${escapeHTML(era.date)}</span><span class="era-name">${escapeHTML(era.name)}</span><span class="era-jp" lang="ja">${escapeHTML(era.jp)}</span></button>`).join('');
+  $$('.era-button').forEach(button => button.addEventListener('click', () => { selectedEra = Number(button.dataset.era); renderTimeline(); }));
+  const era = copy.eras[selectedEra];
+  $('#eraDetail').innerHTML = `<span class="era-detail-label">${escapeHTML(t('timeline.detail'))}</span><div class="era-detail-copy"><h3>${escapeHTML(era.title)}</h3><p>${escapeHTML(era.copy)}</p></div><span class="era-index">0${selectedEra + 1}</span>`;
+}
+
+function renderFood() {
+  $('#foodGallery').innerHTML = copy.foods.map((food, index) => `<figure class="food-item" data-food="${index}" tabindex="0" role="button" aria-label="${escapeHTML(food.name)}"><div class="food-image"><img src="${imageUrl(food.img, 760)}" alt="${escapeHTML(food.name)} — ${escapeHTML(food.caption)}" loading="lazy"></div><figcaption class="food-caption"><div class="food-meta"><span>${escapeHTML(food.kind)}</span><span>0${index + 1}</span></div><p class="food-name">${escapeHTML(food.name)} <span class="food-jp" lang="ja">${escapeHTML(food.jp)}</span></p><p class="food-description">${escapeHTML(food.caption)}</p></figcaption></figure>`).join('');
+  $$('.food-item').forEach(item => {
+    const open = () => openGallery(Number(item.dataset.food));
+    item.addEventListener('click', open);
+    item.addEventListener('keydown', event => { if (event.key === 'Enter' || event.key === ' ') { event.preventDefault(); open(); } });
+  });
+}
+
+function renderCityPicker() {
+  $('#cityPicker').innerHTML = copy.cities.map(city => `<button class="city-chip ${route.includes(city.id) ? 'in-route' : ''}" type="button" data-city-add="${city.id}" aria-pressed="${route.includes(city.id)}">${escapeHTML(city.name)}</button>`).join('');
+  $$('[data-city-add]').forEach(button => button.addEventListener('click', () => route.includes(button.dataset.cityAdd) ? removeCity(button.dataset.cityAdd) : addCity(button.dataset.cityAdd)));
+}
+function removeCity(id) { route = route.filter(value => value !== id); write(KEYS.route, route); renderPlanner(); renderMap(); }
+function moveCity(index, direction) {
+  const next = index + direction;
+  if (next < 0 || next >= route.length) return;
+  const reordered = [...route]; [reordered[index], reordered[next]] = [reordered[next], reordered[index]];
+  route = reordered; write(KEYS.route, route); renderPlanner();
+}
+function renderPlanner() {
+  renderCityPicker();
+  $('#routeCount').textContent = route.length ? `${route.length} ${t('planner.stops')} · ${Math.max(route.length * 2, 2)} ${t('planner.days')}` : '';
+  if (!route.length) {
+    $('#routeList').innerHTML = `<li class="route-empty">${escapeHTML(t('planner.empty'))}</li>`;
+  } else {
+    $('#routeList').innerHTML = route.map((id, index) => {
+      const city = findCity(id);
+      const upTitle = language === 'ja' ? t('planner.moveUp') : t('planner.moveUp');
+      return `<li class="route-stop"><span class="route-stop-num">0${index + 1}</span><span><span class="route-stop-name">${escapeHTML(city.name)}</span><span class="route-stop-region"> · ${escapeHTML(city.region)}</span></span><span class="route-controls"><button type="button" data-move="${index}" data-direction="-1" aria-label="${escapeHTML(upTitle)}" title="${escapeHTML(upTitle)}" ${index === 0 ? 'disabled' : ''}>↑</button><button type="button" data-move="${index}" data-direction="1" aria-label="${escapeHTML(t('planner.moveDown'))}" title="${escapeHTML(t('planner.moveDown'))}" ${index === route.length - 1 ? 'disabled' : ''}>↓</button><button type="button" data-remove="${id}" aria-label="${escapeHTML(t('planner.remove'))}: ${escapeHTML(city.name)}" title="${escapeHTML(t('planner.remove'))}">×</button></span></li>`;
+    }).join('');
+    $$('[data-move]').forEach(button => button.addEventListener('click', () => moveCity(Number(button.dataset.move), Number(button.dataset.direction))));
+    $$('[data-remove]').forEach(button => button.addEventListener('click', () => removeCity(button.dataset.remove)));
+  }
+  $('#routeSaved').textContent = route.length ? t('planner.save') : '';
+  renderBudget();
+}
+
+function renderBudget() {
+  const labels = [t('planner.lodging'), t('planner.food'), t('planner.transport'), t('planner.cultureCost')];
+  const amounts = [8500, 4200, 2600, 2000];
+  $('#currencySelect').value = budgetCurrency;
+  $('#exchangeRate').value = exchangeRate;
+  $('#tripDays').value = tripDays;
+  $('#rateLabel').textContent = `${t('planner.rate')} ${budgetCurrency}`;
+  $('#budgetLines').innerHTML = amounts.map((amount, index) => `<div class="budget-line"><span>${escapeHTML(labels[index])}</span><strong>${money(amount)} / ${escapeHTML(t('planner.perDay'))}</strong></div>`).join('');
+  $('#budgetTotal').textContent = money(amounts.reduce((sum, amount) => sum + amount, 0) * tripDays);
+}
+function renderChecklist() {
+  $('#checkList').innerHTML = copy.checklist.map((task, index) => `<li><label class="check-row"><input type="checkbox" data-check="${index}" ${completed.includes(index) ? 'checked' : ''}><span>${escapeHTML(task)}</span></label></li>`).join('');
+  $$('[data-check]').forEach(input => input.addEventListener('change', () => {
+    const index = Number(input.dataset.check);
+    completed = input.checked ? [...new Set([...completed, index])] : completed.filter(value => value !== index);
+    write(KEYS.checks, completed); updateChecklistProgress();
+  }));
+  updateChecklistProgress();
+}
+function updateChecklistProgress() {
+  const count = completed.length;
+  $('#checkCount').textContent = `${count} / ${copy.checklist.length}`;
+  $('#progressFill').style.width = `${(count / copy.checklist.length) * 100}%`;
+  $('#checkCount').setAttribute('aria-label', `${count} ${t('planner.completed')}`);
+}
+
+function openGallery(index = 0) {
+  selectedFood = (index + copy.foods.length) % copy.foods.length;
+  updateGallery();
+  $('#galleryDialog').showModal();
+}
+function updateGallery() {
+  const food = copy.foods[selectedFood];
+  $('#galleryImage').src = imageUrl(food.img, 1700);
+  $('#galleryImage').alt = `${food.name} — ${food.caption}`;
+  $('#galleryName').textContent = `${food.name} · ${food.jp}`;
+  $('#galleryCaption').textContent = food.caption;
+  $('#galleryPosition').textContent = `0${selectedFood + 1} / 0${copy.foods.length}`;
+}
+function moveGallery(direction) { updateGalleryIndex(direction); updateGallery(); }
+function updateGalleryIndex(direction) { selectedFood = (selectedFood + direction + copy.foods.length) % copy.foods.length; }
+function showToast(message) {
+  const toast = $('#toast'); toast.textContent = message; toast.classList.add('show'); clearTimeout(toastTimer); toastTimer = setTimeout(() => toast.classList.remove('show'), 1700);
+}
+
+function renderSearch(query = '') {
+  const q = query.trim().toLocaleLowerCase(language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US');
+  const entries = [
+    ...copy.cities.map(item => ({ title: item.name, detail: item.region, kind: 'city', id: item.id })),
+    ...copy.foods.map((item, id) => ({ title: item.name, detail: item.kind, kind: 'food', id })),
+    ...copy.seasonsData.map(item => ({ title: item.place, detail: item.time, kind: 'season', id: item.key })),
+    ...copy.eras.map((item, id) => ({ title: item.name, detail: item.date, kind: 'era', id }))
+  ];
+  const results = entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase(language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US').includes(q)).slice(0, 8);
+  $('#searchResults').innerHTML = results.length ? results.map(item => `<button type="button" class="search-result" data-kind="${item.kind}" data-id="${item.id}"><span>${escapeHTML(item.title)}</span><span>${escapeHTML(item.detail)} ↗</span></button>`).join('') : `<p class="search-empty">${escapeHTML(t('nav.noResults'))}</p>`;
+  $$('.search-result').forEach(button => button.addEventListener('click', () => {
+    const { kind, id } = button.dataset;
+    $('#searchDialog').close();
+    if (kind === 'city') { selectCity(id); $('#discover').scrollIntoView({ behavior: 'smooth' }); }
+    if (kind === 'food') { $('#taste').scrollIntoView({ behavior: 'smooth' }); setTimeout(() => openGallery(Number(id)), 450); }
+    if (kind === 'season') { selectedSeason = id; renderSeasons(); $('#seasons').scrollIntoView({ behavior: 'smooth' }); }
+    if (kind === 'era') { selectedEra = Number(id); renderTimeline(); $('#culture').scrollIntoView({ behavior: 'smooth' }); }
+  }));
+}
+
+function renderApp() {
+  copy = locales[language] || locales.en;
+  applyStaticTranslations();
+  renderSeasons();
+  renderMap();
+  renderTimeline();
+  renderFood();
+  renderPlanner();
+  renderChecklist();
+  renderSearch($('#siteSearch').value);
+}
+
+function initEvents() {
+  const updateHeader = () => $('.site-header').classList.toggle('scrolled', window.scrollY > 50);
+  addEventListener('scroll', updateHeader, { passive: true });
+  updateHeader();
+  $('#languageSelect').addEventListener('change', event => { language = event.target.value; write(KEYS.lang, language); renderApp(); });
+  $('#menuToggle').addEventListener('click', event => {
+    const open = event.currentTarget.getAttribute('aria-expanded') !== 'true';
+    event.currentTarget.setAttribute('aria-expanded', String(open)); $('#mobileNav').classList.toggle('open', open);
+  });
+  $$('.mobile-nav a').forEach(link => link.addEventListener('click', () => { $('#mobileNav').classList.remove('open'); $('#menuToggle').setAttribute('aria-expanded', 'false'); }));
+  $('#searchOpen').addEventListener('click', () => { $('#searchDialog').showModal(); $('#siteSearch').focus(); renderSearch(''); });
+  $('#siteSearch').addEventListener('input', event => renderSearch(event.target.value));
+  $('#searchDialog').addEventListener('click', event => { if (event.target === $('#searchDialog')) $('#searchDialog').close(); });
+  $('#seasonTabs').addEventListener('click', event => { const button = event.target.closest('[data-season]'); if (!button) return; selectedSeason = button.dataset.season; renderSeasons(); });
+  $('#regionFilter').addEventListener('change', event => {
+    selectedRegion = event.target.value;
+    if (selectedRegion !== 'all' && findCity(selectedCityId).region !== selectedRegion) selectedCityId = copy.cities.find(city => city.region === selectedRegion)?.id || selectedCityId;
+    renderMap();
+  });
+  $('#currencySelect').addEventListener('change', event => {
+    budgetCurrency = event.target.value;
+    const rates = { JPY: 1, USD: 150, EUR: 163, RUB: 1.6 };
+    exchangeRate = rates[budgetCurrency]; write(KEYS.currency, budgetCurrency); write(KEYS.rate, exchangeRate); renderBudget();
+  });
+  $('#exchangeRate').addEventListener('input', event => { const value = Number(event.target.value); if (value > 0) { exchangeRate = value; write(KEYS.rate, exchangeRate); renderBudget(); } });
+  $('#tripDays').addEventListener('input', event => { tripDays = Math.min(60, Math.max(1, Number(event.target.value) || 1)); write(KEYS.days, tripDays); renderBudget(); });
+  $('#clearRoute').addEventListener('click', () => { if (!route.length) return; route = []; write(KEYS.route, route); renderPlanner(); renderMap(); });
+  $('#resetChecklist').addEventListener('click', () => { completed = []; write(KEYS.checks, completed); renderChecklist(); });
+  $('#openGallery').addEventListener('click', () => openGallery(0));
+  $('#galleryClose').addEventListener('click', () => $('#galleryDialog').close());
+  $('#galleryPrev').addEventListener('click', () => moveGallery(-1));
+  $('#galleryNext').addEventListener('click', () => moveGallery(1));
+  $('#galleryDialog').addEventListener('click', event => { if (event.target === $('#galleryDialog')) $('#galleryDialog').close(); });
+  document.addEventListener('keydown', event => {
+    if (!$('#galleryDialog').open) return;
+    if (event.key === 'ArrowRight') moveGallery(1);
+    if (event.key === 'ArrowLeft') moveGallery(-1);
+  });
+  if ('IntersectionObserver' in window) {
+    const observer = new IntersectionObserver(entries => entries.forEach(entry => { if (entry.isIntersecting) { entry.target.classList.add('is-visible'); observer.unobserve(entry.target); } }), { threshold: .12 });
+    $$('.reveal').forEach(element => observer.observe(element));
+  } else $$('.reveal').forEach(element => element.classList.add('is-visible'));
+  const parallaxTarget = $('[data-parallax]');
+  if (parallaxTarget && !matchMedia('(prefers-reduced-motion: reduce)').matches && matchMedia('(min-width: 701px)').matches) {
+    let ticking = false;
+    addEventListener('scroll', () => {
+      if (ticking) return; ticking = true;
+      requestAnimationFrame(() => { const rect = parallaxTarget.getBoundingClientRect(); parallaxTarget.style.translate = `0 ${Math.max(-24, Math.min(24, (innerHeight / 2 - rect.top) * .05))}px`; ticking = false; });
+    }, { passive: true });
+  }
+}
+
+function initThreeScene() {
+  const host = $('#heroScene');
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (!host || reduced) return;
+  const mobile = matchMedia('(max-width: 700px)').matches;
+  if ('IntersectionObserver' in window) {
+    const loader = new IntersectionObserver(entries => {
+      if (entries.some(entry => entry.isIntersecting)) { loader.disconnect(); loadThreeScene(host, mobile); }
+    }, { rootMargin: '120px' });
+    loader.observe(host);
+  } else loadThreeScene(host, mobile);
+}
+
+async function loadThreeScene(host, mobile) {
+  let THREE;
+  try { THREE = await import('https://cdn.jsdelivr.net/npm/three@0.171.0/build/three.module.js'); }
+  catch { return; }
+  if (!THREE.WebGLRenderer || !window.WebGLRenderingContext) return;
+  let renderer;
+  try { renderer = new THREE.WebGLRenderer({ alpha: true, antialias: !mobile, powerPreference: 'low-power' }); }
+  catch { return; }
+  renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, mobile ? 1 : 1.5));
+  renderer.setSize(host.clientWidth, host.clientHeight, false);
+  renderer.shadowMap.enabled = !mobile;
+  renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+  renderer.outputColorSpace = THREE.SRGBColorSpace;
+  host.appendChild(renderer.domElement);
+  $('#heroScene').parentElement.classList.add('scene-ready');
+  const scene = new THREE.Scene();
+  const camera = new THREE.PerspectiveCamera(33, host.clientWidth / host.clientHeight, .1, 100);
+  camera.position.set(0, 3.1, 11.4); camera.lookAt(0, 1.75, -.9);
+  scene.add(new THREE.HemisphereLight(0xd3d9d4, 0x18202b, 2.05));
+  const keyLight = new THREE.DirectionalLight(0xffe6bf, 3.3); keyLight.position.set(-4, 8, 4); keyLight.castShadow = !mobile; scene.add(keyLight);
+  const warmLight = new THREE.PointLight(0xc74634, 3.2, 16); warmLight.position.set(3.2, 3.3, .7); scene.add(warmLight);
+  const ground = new THREE.Mesh(new THREE.CircleGeometry(7.5, 64), new THREE.MeshStandardMaterial({ color: 0x1d3438, roughness: .82, metalness: .12 })); ground.rotation.x = -Math.PI / 2; ground.position.y = -.1; ground.receiveShadow = !mobile; scene.add(ground);
+  const fuji = new THREE.Group(); fuji.position.set(-.35, 0, -4.1); fuji.rotation.y = .3;
+  const mountain = new THREE.Mesh(new THREE.ConeGeometry(3.15, 4.6, 56, 1), new THREE.MeshStandardMaterial({ color: 0x697b7d, roughness: .91, flatShading: true })); mountain.position.y = 2.15; mountain.castShadow = !mobile; fuji.add(mountain);
+  const snow = new THREE.Mesh(new THREE.ConeGeometry(1.46, 1.8, 56, 1), new THREE.MeshStandardMaterial({ color: 0xd8d7ce, roughness: .8, flatShading: true })); snow.position.y = 3.52; snow.scale.set(1, 1, 1.03); fuji.add(snow); scene.add(fuji);
+  const sunMaterial = new THREE.MeshBasicMaterial({ color: 0xc74634, side: THREE.DoubleSide });
+  const sun = new THREE.Mesh(new THREE.CircleGeometry(1.05, 48), sunMaterial); sun.position.set(1.4, 3.7, -5.15); scene.add(sun);
+  const torii = new THREE.Group(); torii.position.set(.56, .04, .2); torii.rotation.y = -.14;
+  const vermilion = new THREE.MeshStandardMaterial({ color: 0xb74435, roughness: .56, metalness: .04 });
+  const darkRed = new THREE.MeshStandardMaterial({ color: 0x7d2c28, roughness: .72 });
+  const postGeo = new THREE.CylinderGeometry(.13, .2, 3.12, 10);
+  for (const x of [-1.17, 1.17]) { const post = new THREE.Mesh(postGeo, vermilion); post.position.set(x, 1.52, 0); post.castShadow = !mobile; post.receiveShadow = !mobile; torii.add(post); }
+  const kasagi = new THREE.Mesh(new THREE.BoxGeometry(3.28, .23, .42), vermilion); kasagi.position.set(0, 3.08, 0); kasagi.rotation.z = -.025; kasagi.castShadow = !mobile; torii.add(kasagi);
+  const shimagi = new THREE.Mesh(new THREE.BoxGeometry(2.4, .18, .3), darkRed); shimagi.position.set(0, 2.73, .015); torii.add(shimagi);
+  const nuki = new THREE.Mesh(new THREE.BoxGeometry(2.05, .16, .3), vermilion); nuki.position.set(0, 2.32, .03); torii.add(nuki);
+  const centerPost = new THREE.Mesh(new THREE.BoxGeometry(.2, .5, .2), darkRed); centerPost.position.set(0, 2.52, 0); torii.add(centerPost);
+  const stone = new THREE.Mesh(new THREE.SphereGeometry(.47, 14, 10), new THREE.MeshStandardMaterial({ color: 0x687571, roughness: 1 })); stone.position.set(-2.6, .24, .1); stone.scale.set(1.35, .58, .72); stone.castShadow = !mobile; torii.add(stone);
+  scene.add(torii);
+  const rings = new THREE.Group();
+  for (let i = 0; i < 3; i++) { const ring = new THREE.Mesh(new THREE.TorusGeometry(2.55 + i * .12, .012, 4, 96), new THREE.MeshBasicMaterial({ color: 0xb89b62, transparent: true, opacity: .3 - i * .07 })); ring.rotation.x = Math.PI / 2; ring.position.y = -.045 + i * .006; rings.add(ring); }
+  scene.add(rings);
+  const group = new THREE.Group(); group.add(torii, fuji, sun, rings); scene.add(group);
+  let pointerX = 0, pointerY = 0, scrollY = 0, visible = false, frame;
+  const target = { x: 0, y: 0 };
+  host.addEventListener('pointermove', event => { const rect = host.getBoundingClientRect(); pointerX = ((event.clientX - rect.left) / rect.width - .5) * 2; pointerY = ((event.clientY - rect.top) / rect.height - .5) * 2; });
+  host.addEventListener('pointerleave', () => { pointerX = 0; pointerY = 0; });
+  const visibility = new IntersectionObserver(entries => {
+    visible = entries[0].isIntersecting;
+    if (visible && !frame) animate();
+    if (!visible && frame) { cancelAnimationFrame(frame); frame = 0; }
+  }, { threshold: .05 }); visibility.observe(host);
+  const resize = new ResizeObserver(() => { const width = host.clientWidth, height = host.clientHeight; if (width && height) { camera.aspect = width / height; camera.updateProjectionMatrix(); renderer.setSize(width, height, false); } }); resize.observe(host);
+  const onScroll = () => { const rect = host.getBoundingClientRect(); scrollY = Math.max(-1, Math.min(1, (innerHeight - rect.top) / (innerHeight + rect.height))); };
+  addEventListener('scroll', onScroll, { passive: true }); onScroll();
+  function animate() {
+    if (!visible) { frame = 0; return; }
+    frame = requestAnimationFrame(animate);
+    target.y += (pointerX * .16 - target.y) * .045;
+    target.x += (-pointerY * .07 - target.x) * .045;
+    group.rotation.y = target.y + (scrollY - .5) * .08;
+    group.rotation.x = target.x + Math.sin(scrollY * Math.PI) * .025;
+    rings.rotation.z += .00065;
+    renderer.render(scene, camera);
+  }
+}
+
+renderApp();
+initEvents();
+initThreeScene();
+
