@@ -14,15 +14,16 @@ Then open `http://127.0.0.1:4173`.
 
 ## Included interactions
 
-- Russian, English, and Japanese interface with saved language preference, including the culture and anime features.
-- Seasonal recommendations, city and region map, timeline, and food gallery.
-- An editorial culture section with illustrated biographies of Murasaki Shikibu, Natsume Sōseki, Haruki Murakami, and Hayao Miyazaki.
+- Russian, English, and Japanese interface with saved language preference.
+- Seasonal recommendations, interactive city map, historical timeline, and food gallery.
+- City guides for nine destinations with neighbourhoods, a day route, seasonal advice, quieter places, and JNTO references.
+- Save individual route stops in the trip planner and share cities, saved places, and budget settings with a portable link.
+- Practical guide topics covering trains, IC cards, rail passes, stays, connectivity, etiquette, phrases, and costs.
+- Culture biographies connected to related cities and films, with a link to the official Ghibli Museum site.
 - A seven-film anime selection with individual AnimeGo title links.
-- Saved trip itinerary, editable currency conversion, and persistent checklist.
+- Editable currency conversion and persistent checklist.
 - A lazy, lightweight Three.js torii and Fuji scene with a CSS fallback.
 - Reduced motion styles, responsive mobile navigation, image captions, keyboard support, and search.
 
 The design uses remotely hosted photographs, AnimeGo poster images, Google Fonts, and Three.js from jsDelivr. The site remains usable without the 3D module; the art-directed fallback scene is shown instead.
-
-Before public deployment, replace the reserved `.example` host in `robots.txt` and `sitemap.xml` with the final domain.
 
