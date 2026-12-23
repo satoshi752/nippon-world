@@ -1,12 +1,15 @@
 import { locales } from './locales.js';
 import { voicesAnime } from './voices-anime.js';
 import { travelContent } from './travel-content.js';
+import { destinationData } from './destination-data.js';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1', places: 'nippon-saved-places-v1' };
+const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1', places: 'nippon-saved-places-v1', trip: 'nippon-shared-trip-v1' };
 const stored = (key, fallback) => { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } };
-const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} };
+const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} if ([KEYS.route, KEYS.checks, KEYS.currency, KEYS.rate, KEYS.days, KEYS.places].includes(key)) queueSharedSync(); };
+const SUPABASE_URL = 'https://bguvdpxhgdyadnppyfcx.supabase.co';
+const SUPABASE_PUBLISHABLE_KEY = 'sb_publishable_wOpNQ-Bhaw6g9N4_YpRGHA_ebrqQFAI';
 const imageUrl = (id, width = 900) => `https://images.unsplash.com/${id}?auto=format&fit=crop&w=${width}&q=82`;
 const escapeHTML = value => String(value).replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
 const localeFromBrowser = () => { const code = (navigator.language || 'ru').slice(0, 2).toLowerCase(); return locales[code] ? code : 'en'; };
@@ -31,6 +34,12 @@ let tripDays = Number(stored(KEYS.days, 7)) || 7;
 let savedPlaces = stored(KEYS.places, []);
 if (!Array.isArray(savedPlaces)) savedPlaces = [];
 let selectedGuideTopic = 'transport';
+let sharedTripId = stored(KEYS.trip, null);
+let sharedUpdatedAt = null;
+let cloudSyncTimer = null;
+let cloudPollTimer = null;
+let cloudBusy = false;
+let applyingCloud = false;
 let toastTimer;
 
 function currentSeason() {
@@ -40,6 +49,13 @@ function currentSeason() {
   if ([8, 9, 10].includes(month)) return 'autumn';
   return 'winter';
 }
+function localizedDate(date) {
+  const parsed = String(date).includes('T') ? new Date(date) : new Date(`${date}T12:00:00Z`);
+  return new Intl.DateTimeFormat(language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US', { year:'numeric', month:'short', day:'numeric', timeZone:'UTC' }).format(parsed);
+}
+function stopQuery(value) { return value.replace(/^[^:：]+[:：]\s*/, '').replace(/[.!。].*$/, '').trim(); }
+function mapSearch(query) { return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(query)}`; }
+function mapDirections(origin, destination) { return `https://www.google.com/maps/dir/?api=1&origin=${encodeURIComponent(origin)}&destination=${encodeURIComponent(destination)}&travelmode=transit`; }
 function formatNumber(number, options = {}) {
   const locale = language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US';
   return new Intl.NumberFormat(locale, options).format(number);
@@ -65,7 +81,9 @@ function applyStaticTranslations() {
   $('#guideIntro').textContent = guideCopy.guide.body;
   $('#guideTopics').setAttribute('aria-label', guideCopy.guide.select);
   $('#savedPlacesTitle').textContent = language === 'ja' ? '保存した場所' : language === 'en' ? 'Saved places' : 'Сохранённые места';
-  $('#shareRoute').textContent = guideCopy.share;
+  $('#shareRoute').textContent = sharedTripId ? destinationData.labels[language].syncCopy : destinationData.labels[language].syncCreate;
+  $('#syncState').textContent = sharedTripId ? destinationData.labels[language].sync : '';
+  $('#syncHelp').textContent = sharedTripId ? destinationData.labels[language].syncHelp : '';
   document.documentElement.lang = copy.code;
   document.title = copy.metaTitle;
   $('meta[name="description"]').content = copy.metaDescription;
@@ -121,9 +139,11 @@ function renderMap() {
     });
   }
   const city = findCity(selectedCityId);
-  const details = guideCopy.cities[city.id];
+  const details = guideCopy.cityDetails[city.id];
+  const facts = destinationData.cities[city.id];
   const included = route.includes(city.id);
-  $('#cityPanel').innerHTML = `<div class="city-photo"><img src="${imageUrl(city.img, 850)}" alt="${escapeHTML(city.name)} — ${escapeHTML(city.region)}" loading="lazy"><span class="city-photo-label">${escapeHTML(city.region)} · ${escapeHTML(t('map.prefecture'))}</span></div><div class="city-info"><div class="city-topline"><span class="city-region">${escapeHTML(t('map.region'))} · ${escapeHTML(city.region)}</span><span class="city-jp" lang="ja">${escapeHTML(city.jp)}</span></div><h3>${escapeHTML(city.name)}</h3><span class="city-type">${escapeHTML(city.type)}</span><p>${escapeHTML(city.text)}</p><div class="city-actions"><button class="city-add" type="button" data-add-city="${city.id}" aria-pressed="${included}"><span>${escapeHTML(included ? t('map.added') : t('map.add'))}</span><span aria-hidden="true">${included ? '✓' : '+'}</span></button><span class="city-distance">${escapeHTML(t('map.distance'))} ${escapeHTML(city.dist)}</span></div></div><section class="city-notes"><div class="city-notes-head"><span class="eyebrow dark-eyebrow">${escapeHTML(guideCopy.cities)}</span><h4>${escapeHTML(guideCopy.areas)} · ${escapeHTML(details.areas)}</h4></div><div class="city-day"><span class="city-note-label">${escapeHTML(guideCopy.route)}</span><ol>${details.day.map((stop, index) => { const key = `${city.id}-${index}`; const saved = savedPlaces.includes(key); return `<li><span>${escapeHTML(stop)}</span><button type="button" data-save-place="${key}" aria-pressed="${saved}" title="${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}">${saved ? '✓' : '+'}<span>${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}</span></button></li>`; }).join('')}</ol></div><div class="city-note-pair"><div><span class="city-note-label">${escapeHTML(guideCopy.season)}</span><p>${escapeHTML(details.season)}</p></div><div><span class="city-note-label">${escapeHTML(guideCopy.local)}</span><p>${escapeHTML(details.local)}</p></div></div><a class="city-source" href="${escapeHTML(details.source)}" target="_blank" rel="noopener noreferrer">${escapeHTML(guideCopy.source)} ↗</a></section>`;
+  const labels = destinationData.labels[language];
+  $('#cityPanel').innerHTML = `<div class="city-photo"><img src="${imageUrl(city.img, 850)}" alt="${escapeHTML(city.name)} — ${escapeHTML(city.region)}" loading="lazy"><span class="city-photo-label">${escapeHTML(city.region)} · ${escapeHTML(t('map.prefecture'))}</span></div><div class="city-info"><div class="city-topline"><span class="city-region">${escapeHTML(t('map.region'))} · ${escapeHTML(city.region)}</span><span class="city-jp" lang="ja">${escapeHTML(city.jp)}</span></div><h3>${escapeHTML(city.name)}</h3><span class="city-type">${escapeHTML(city.type)}</span><p>${escapeHTML(city.text)}</p><div class="city-actions"><button class="city-add" type="button" data-add-city="${city.id}" aria-pressed="${included}"><span>${escapeHTML(included ? t('map.added') : t('map.add'))}</span><span aria-hidden="true">${included ? '✓' : '+'}</span></button><span class="city-distance">${escapeHTML(t('map.distance'))} ${escapeHTML(city.dist)}</span></div></div><section class="city-notes"><div class="city-notes-head"><span class="eyebrow dark-eyebrow">${escapeHTML(guideCopy.cities)}</span><h4>${escapeHTML(guideCopy.areas)} · ${escapeHTML(details.areas)}</h4></div><div class="city-day"><span class="city-note-label">${escapeHTML(guideCopy.route)}</span><ol>${details.day.map((stop, index) => { const key = `${city.id}-${index}`; const saved = savedPlaces.includes(key); const plan = destinationData.routes[city.id]; const point = plan?.stops[index]; const destination = point?.[0] || `${stopQuery(stop)}, ${city.name}, Japan`; const origin = index === 0 ? (plan?.origin || `${facts.place[language]}, ${city.name}`) : (plan?.stops[index - 1]?.[0] || `${stopQuery(details.day[index - 1])}, ${city.name}, Japan`); const duration = point ? `${point[2]} ${labels.minutes}` : ''; return `<li><div class="city-route-stop"><div class="route-stop-meta"><span>${escapeHTML(labels.stopTime)} · ${escapeHTML(point?.[1] || '')}</span><span>${escapeHTML(labels.onSite)} · ${escapeHTML(duration)}</span></div><p>${escapeHTML(stop)}</p><a class="route-directions" href="${escapeHTML(mapDirections(origin, destination))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.directions)} ↗</a></div><button type="button" data-save-place="${key}" aria-pressed="${saved}" title="${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}">${saved ? '✓' : '+'}<span>${escapeHTML(saved ? guideCopy.savedPlace : guideCopy.savePlace)}</span></button></li>`; }).join('')}</ol><p class="live-map-note">${escapeHTML(labels.mapTime)}</p></div><div class="city-note-pair"><div><span class="city-note-label">${escapeHTML(guideCopy.season)}</span><p>${escapeHTML(details.season)}</p></div><div><span class="city-note-label">${escapeHTML(guideCopy.local)}</span><p>${escapeHTML(details.local)}</p></div></div><a class="city-source" href="${escapeHTML(details.source)}" target="_blank" rel="noopener noreferrer">${escapeHTML(guideCopy.source)} ↗</a><section class="place-facts"><div class="place-facts-top"><div><span class="city-note-label">${escapeHTML(labels.verified)} · ${escapeHTML(localizedDate(destinationData.updatedAt))}</span><h4>${escapeHTML(facts.place[language])}</h4></div><a href="${escapeHTML(facts.source)}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.official)} ↗</a></div><dl><div><dt>${escapeHTML(labels.address)}</dt><dd>${escapeHTML(facts.address)}</dd></div><div><dt>${escapeHTML(labels.hours)}</dt><dd>${escapeHTML(facts.hours[language])}</dd></div><div><dt>${escapeHTML(labels.access)}</dt><dd>${escapeHTML(facts.access[language])}</dd></div><div><dt>${escapeHTML(labels.stay)}</dt><dd>${escapeHTML(facts.stay[language])}</dd></div></dl><a class="place-map-link" href="${escapeHTML(mapSearch(facts.mapQuery))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.maps)} ↗</a><div class="nearby-map-links"><a href="${escapeHTML(mapSearch(`cafes near ${facts.mapQuery}`))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.cafes)} ↗</a><a href="${escapeHTML(mapSearch(`train stations near ${facts.mapQuery}`))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.stations)} ↗</a><a href="${escapeHTML(mapSearch(`parks near ${facts.mapQuery}`))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.parks)} ↗</a><a href="${escapeHTML(mapSearch(`sightseeing near ${facts.mapQuery}`))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.sights)} ↗</a></div><p class="live-map-note">${escapeHTML(labels.live)}</p></section></section>`;
   $('[data-add-city]', $('#cityPanel')).addEventListener('click', () => addCity(city.id));
   $$('[data-save-place]', $('#cityPanel')).forEach(button => button.addEventListener('click', () => toggleSavedPlace(button.dataset.savePlace)));
   renderCityPicker();
@@ -213,7 +233,7 @@ function renderPlanner() {
   $('#routeSaved').textContent = route.length ? t('planner.save') : '';
   const placeRows = savedPlaces.map(key => {
     const [cityId, stopIndex] = key.split('-');
-    const detail = guideCopy.cities[cityId];
+    const detail = guideCopy.cityDetails[cityId];
     return detail?.day[Number(stopIndex)] ? `<li><span><strong>${escapeHTML(findCity(cityId).name)}</strong> · ${escapeHTML(detail.day[Number(stopIndex)])}</span><button type="button" data-unsave-place="${escapeHTML(key)}" aria-label="${escapeHTML(guideCopy.savedPlace)}">×</button></li>` : '';
   }).join('');
   $('#savedPlaces').innerHTML = placeRows || `<li class="saved-empty">${escapeHTML(guideCopy.share === 'Copy trip link' ? 'Save stops from a city guide to see them here.' : guideCopy.share === '旅のリンクをコピー' ? '街のガイドから場所を保存すると、ここに表示されます。' : 'Сохраняйте остановки из городских маршрутов — они появятся здесь.')}</li>`;
@@ -221,29 +241,113 @@ function renderPlanner() {
   renderBudget();
 }
 
-async function sharePlan() {
-  const payload = { v: 1, r: route, p: savedPlaces, c: budgetCurrency, x: exchangeRate, d: tripDays };
-  const token = btoa(unescape(encodeURIComponent(JSON.stringify(payload)))).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
-  const url = new URL(location.href); url.searchParams.set('plan', token);
-  try { await navigator.clipboard.writeText(url.toString()); showToast(guideCopy.copied); }
-  catch { const input = document.createElement('textarea'); input.value = url.toString(); input.style.position = 'fixed'; input.style.opacity = '0'; document.body.append(input); input.select(); const ok = document.execCommand('copy'); input.remove(); showToast(ok ? guideCopy.copied : guideCopy.shareError); }
+function planPayload() { return { version:1, route, places:savedPlaces, checks:completed, currency:budgetCurrency, rate:exchangeRate, days:tripDays }; }
+function setSyncMessage(message, active = false) {
+  const node = $('#syncState');
+  if (!node) return;
+  node.textContent = message;
+  node.classList.toggle('is-active', active);
 }
-function importSharedPlan() {
-  const token = new URL(location.href).searchParams.get('plan');
-  if (!token) return;
+async function tripRequest(action, id, payload) {
+  const response = await fetch(`${SUPABASE_URL}/functions/v1/trip-share`, {
+    method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_PUBLISHABLE_KEY },
+    body:JSON.stringify({ action, ...(id ? { id } : {}), ...(payload ? { payload } : {}) })
+  });
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
+  return result;
+}
+function queueSharedSync() {
+  if (!sharedTripId || applyingCloud || !$('#syncState')) return;
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer = setTimeout(() => { cloudSyncTimer = null; syncSharedTrip(); }, 650);
+}
+async function syncSharedTrip() {
+  if (!sharedTripId || cloudBusy) return;
+  cloudBusy = true;
   try {
-    const raw = decodeURIComponent(escape(atob(token.replace(/-/g, '+').replace(/_/g, '/'))));
-    const data = JSON.parse(raw);
-    if (data.v !== 1) return;
-    const ids = new Set(locales.en.cities.map(city => city.id));
-    route = Array.isArray(data.r) ? [...new Set(data.r.filter(id => ids.has(id)))].slice(0, 9) : route;
-    savedPlaces = Array.isArray(data.p) ? [...new Set(data.p.filter(key => { const [id, index] = String(key).split('-'); return ids.has(id) && Number(index) >= 0 && Number(index) < 3; }))].slice(0, 30) : savedPlaces;
-    budgetCurrency = ['JPY', 'USD', 'EUR', 'RUB'].includes(data.c) ? data.c : budgetCurrency;
-    exchangeRate = Number(data.x) > 0 ? Number(data.x) : exchangeRate;
-    tripDays = Math.min(60, Math.max(1, Number(data.d) || tripDays));
-    write(KEYS.route, route); write(KEYS.places, savedPlaces); write(KEYS.currency, budgetCurrency); write(KEYS.rate, exchangeRate); write(KEYS.days, tripDays);
-    const clean = new URL(location.href); clean.searchParams.delete('plan'); history.replaceState(null, '', clean);
-  } catch { /* malformed share link: keep the current local plan */ }
+    const result = await tripRequest('update', sharedTripId, planPayload());
+    sharedUpdatedAt = result.updated_at;
+    setSyncMessage(`${destinationData.labels[language].sync} · ${localizedDate(sharedUpdatedAt)}`, true);
+  } catch { setSyncMessage(destinationData.labels[language].syncOffline); }
+  finally { cloudBusy = false; }
+}
+function applySharedPayload(payload) {
+  const validIds = new Set(locales.en.cities.map(city => city.id));
+  route = Array.isArray(payload.route) ? [...new Set(payload.route.filter(id => validIds.has(id)))].slice(0,9) : [];
+  savedPlaces = Array.isArray(payload.places) ? [...new Set(payload.places.filter(key => { const [id,index] = String(key).split('-'); return validIds.has(id) && Number(index) >= 0 && Number(index) < 3; }))].slice(0,27) : [];
+  completed = Array.isArray(payload.checks) ? [...new Set(payload.checks.filter(value => Number.isInteger(value) && value >= 0 && value < copy.checklist.length))] : [];
+  budgetCurrency = ['JPY','USD','EUR','RUB'].includes(payload.currency) ? payload.currency : 'JPY';
+  exchangeRate = Number(payload.rate) > 0 ? Number(payload.rate) : 1;
+  tripDays = Math.min(60, Math.max(1, Number(payload.days) || 7));
+  applyingCloud = true;
+  write(KEYS.route,route); write(KEYS.places,savedPlaces); write(KEYS.checks,completed); write(KEYS.currency,budgetCurrency); write(KEYS.rate,exchangeRate); write(KEYS.days,tripDays);
+  applyingCloud = false;
+}
+async function pullSharedTrip(silent = false) {
+  if (!sharedTripId || cloudBusy || cloudSyncTimer) return;
+  cloudBusy = true;
+  if (!silent) setSyncMessage(destinationData.labels[language].syncLoading);
+  try {
+    const result = await tripRequest('read', sharedTripId);
+    if (!sharedUpdatedAt || result.updated_at !== sharedUpdatedAt) {
+      applySharedPayload(result.payload);
+      sharedUpdatedAt = result.updated_at;
+      renderApp();
+    }
+    setSyncMessage(`${destinationData.labels[language].sync} · ${localizedDate(sharedUpdatedAt)}`, true);
+  } catch (error) {
+    setSyncMessage(error.message.includes('expired') || error.message.includes('not found') ? destinationData.labels[language].syncExpired : destinationData.labels[language].syncOffline);
+  } finally { cloudBusy = false; }
+}
+function startSharedPolling() {
+  clearInterval(cloudPollTimer);
+  if (!sharedTripId) return;
+  cloudPollTimer = setInterval(() => { if (!document.hidden) pullSharedTrip(true); }, 15000);
+  document.addEventListener('visibilitychange', () => { if (!document.hidden) pullSharedTrip(true); });
+}
+async function copySharedLink() {
+  const url = new URL(location.href);
+  url.searchParams.delete('plan');
+  if (sharedTripId) url.searchParams.set('trip', sharedTripId);
+  try { await navigator.clipboard.writeText(url.toString()); showToast(destinationData.labels[language].syncCopied); }
+  catch {
+    const input = document.createElement('textarea'); input.value = url.toString(); input.style.position = 'fixed'; input.style.opacity = '0'; document.body.append(input); input.select();
+    const ok = document.execCommand('copy'); input.remove(); showToast(ok ? destinationData.labels[language].syncCopied : destinationData.labels[language].syncError);
+  }
+}
+async function sharePlan() {
+  const labels = destinationData.labels[language];
+  try {
+    if (!sharedTripId) {
+      const created = await tripRequest('create', null, planPayload());
+      sharedTripId = created.id; sharedUpdatedAt = created.updated_at; write(KEYS.trip, sharedTripId);
+      const url = new URL(location.href); url.searchParams.delete('plan'); url.searchParams.set('trip', sharedTripId); history.replaceState(null, '', url);
+      startSharedPolling();
+    } else await syncSharedTrip();
+    applyStaticTranslations();
+    setSyncMessage(`${labels.sync} · ${localizedDate(sharedUpdatedAt || new Date().toISOString())}`, true);
+    await copySharedLink();
+  } catch { setSyncMessage(labels.syncOffline); showToast(labels.syncError); }
+}
+async function importSharedPlan() {
+  const url = new URL(location.href);
+  const fromUrl = url.searchParams.get('trip');
+  if (fromUrl && /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/.test(fromUrl)) {
+    sharedTripId = fromUrl; write(KEYS.trip, sharedTripId); await pullSharedTrip(); startSharedPolling(); return;
+  }
+  const legacy = url.searchParams.get('plan');
+  if (legacy) {
+    sharedTripId = null; localStorage.removeItem(KEYS.trip);
+    try {
+      const raw = decodeURIComponent(escape(atob(legacy.replace(/-/g,'+').replace(/_/g,'/'))));
+      const data = JSON.parse(raw);
+      if (data.v === 1) applySharedPayload({ route:data.r, places:data.p, checks:completed, currency:data.c, rate:data.x, days:data.d });
+    } catch { /* keep the locally saved plan for malformed older links */ }
+    url.searchParams.delete('plan'); history.replaceState(null,'',url); renderApp();
+  } else if (sharedTripId) {
+    url.searchParams.set('trip',sharedTripId); history.replaceState(null,'',url); await pullSharedTrip(); startSharedPolling();
+  }
 }
 
 function renderBudget() {
@@ -483,5 +587,4 @@ renderApp();
 initEvents();
 initThreeScene();
 importSharedPlan();
-renderApp();
 
