@@ -1,11 +1,12 @@
 import { locales } from './locales.js';
 import { voicesAnime } from './voices-anime.js';
 import { travelContent } from './travel-content.js?v=20261223-2';
-import { destinationData } from './destination-data.js?v=20261223-2';
+import { destinationData } from './destination-data.js?v=20261223-3';
+import { cityPlaces, placeTypeLabels } from './city-places.js?v=20261223-2';
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
-const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1', places: 'nippon-saved-places-v1', trip: 'nippon-shared-trip-v1' };
+const KEYS = { lang: 'nippon-language-v1', route: 'nippon-route-v1', checks: 'nippon-checklist-v1', currency: 'nippon-currency-v1', rate: 'nippon-rate-v1', days: 'nippon-days-v1', places: 'nippon-saved-places-v1', trip: 'nippon-shared-trip-v1', dirty: 'nippon-shared-dirty-v1' };
 const stored = (key, fallback) => { try { const value = localStorage.getItem(key); return value === null ? fallback : JSON.parse(value); } catch { return fallback; } };
 const write = (key, value) => { try { localStorage.setItem(key, JSON.stringify(value)); } catch {} if ([KEYS.route, KEYS.checks, KEYS.currency, KEYS.rate, KEYS.days, KEYS.places].includes(key)) queueSharedSync(); };
 const SUPABASE_URL = 'https://bguvdpxhgdyadnppyfcx.supabase.co';
@@ -20,6 +21,15 @@ let guideCopy = travelContent[language] || travelContent.en;
 let selectedSeason = currentSeason();
 let selectedCityId = 'tokyo';
 let selectedRegion = 'all';
+let selectedPlaceRegion = 'all';
+let selectedPlaceType = 'all';
+let selectedPlaceId = null;
+let placeMapInstance = null;
+let placeMapLayer = null;
+let placeMapPromise = null;
+let placeMapObserver = null;
+let placeMapState = null;
+const placeRegionCityIds = { hokkaido:['sapporo'], kanto:['tokyo','kamakura'], kansai:['kyoto','osaka','kobe','nara'], chugoku:['hiroshima'], kyushu:['fukuoka'] };
 let selectedEra = 2;
 let selectedFood = 0;
 let selectedVoice = 'miyazaki';
@@ -36,6 +46,8 @@ if (!Array.isArray(savedPlaces)) savedPlaces = [];
 let selectedGuideTopic = 'transport';
 let sharedTripId = stored(KEYS.trip, null);
 let sharedUpdatedAt = null;
+let sharedSnapshot = null;
+let sharedPending = stored(KEYS.dirty, null);
 let cloudSyncTimer = null;
 let cloudPollTimer = null;
 let cloudBusy = false;
@@ -98,6 +110,7 @@ function applyStaticTranslations() {
   $('#galleryClose').setAttribute('aria-label', t('culture.closeGallery'));
   $('#galleryPrev').setAttribute('aria-label', t('culture.previousImage'));
   $('#galleryNext').setAttribute('aria-label', t('culture.nextImage'));
+  $$('[data-place-aria]').forEach(node => node.setAttribute('aria-label', placeTypeLabels[language].mapAlt));
   $('#mobileNav').classList.remove('open');
   $('#menuToggle').setAttribute('aria-expanded', 'false');
 }
@@ -147,8 +160,108 @@ function renderMap() {
   $('[data-add-city]', $('#cityPanel')).addEventListener('click', () => addCity(city.id));
   $$('[data-save-place]', $('#cityPanel')).forEach(button => button.addEventListener('click', () => toggleSavedPlace(button.dataset.savePlace)));
   renderCityPicker();
+  renderPlaceExplorer();
 }
-function selectCity(id) { selectedCityId = id; renderMap(); }
+function renderPlaceExplorer() {
+  const labels = placeTypeLabels[language];
+  const regionSelect = $('#placeRegionFilter');
+  const citySelect = $('#placeCitySelect');
+  const typeSelect = $('#placeTypeFilter');
+  if (!regionSelect || !citySelect || !typeSelect) return;
+  regionSelect.innerHTML = `<option value="all">${escapeHTML(labels.allRegions)}</option>${Object.entries(placeRegionCityIds).map(([id,cityIds]) => { const name=copy.cities.find(item=>cityIds.includes(item.id))?.region||id; return `<option value="${id}">${escapeHTML(name)}</option>`; }).join('')}`;
+  regionSelect.value = selectedPlaceRegion;
+  const regionCities = selectedPlaceRegion === 'all' ? copy.cities : copy.cities.filter(item => placeRegionCityIds[selectedPlaceRegion]?.includes(item.id));
+  if (!regionCities.some(item => item.id === selectedCityId)) selectedCityId = regionCities[0]?.id || copy.cities[0].id;
+  const city = findCity(selectedCityId);
+  citySelect.innerHTML = regionCities.map(item => `<option value="${item.id}">${escapeHTML(item.name)}</option>`).join('');
+  citySelect.value = city.id;
+  regionSelect.setAttribute('aria-label', `${labels.region} · ${selectedPlaceRegion === 'all' ? labels.allRegions : city.region}`);
+  citySelect.setAttribute('aria-label', `${labels.city} · ${city.name}`);
+  typeSelect.innerHTML = `<option value="all">${escapeHTML(labels.all)}</option>${['attraction','park','cafe','station'].map(type => `<option value="${type}">${escapeHTML(labels[type])}</option>`).join('')}`;
+  typeSelect.value = selectedPlaceType;
+  typeSelect.setAttribute('aria-label', labels.filter);
+  $('[data-place-label="region"]').textContent = labels.region;
+  $('[data-place-label="city"]').textContent = labels.city;
+  $('[data-place-label="filter"]').textContent = labels.filter;
+  $('[data-place-aria="mapAlt"]').setAttribute('aria-label', labels.mapAlt);
+  const ui = {
+    ru:{title:'Места, которые стоит прожить.',intro:'От большой истории — к паркам, небольшим кафе и станциям рядом.',loading:'Загружаем карту…',tileError:'Подложка карты не загрузилась; список мест и маршруты остаются доступны.',mapLoading:'Карта временно недоступна. Выберите место из списка и откройте его во внешней карте.',empty:'В этой категории пока нет подтверждённых точек.',offline:'Сохранённые адреса, маршрут и путеводитель доступны без сети. Карта и актуальные расписания требуют подключения.',region:'Точка выбрана на карте.'},
+    en:{title:'Places worth experiencing.',intro:'From landmark stories to nearby parks, small cafés, and stations.',loading:'Loading map…',tileError:'Map tiles did not load; places and directions remain available in the list.',mapLoading:'The map is temporarily unavailable. Choose a place from the list and open it in maps.',empty:'No verified places in this category yet.',offline:'Saved addresses, your route, and the guide work offline. The map and live schedules need a connection.',region:'Selected on the map.'},
+    ja:{title:'訪れて感じたい場所。',intro:'歴史ある名所から、近くの公園、小さなカフェ、駅まで。',loading:'地図を読み込み中…',tileError:'地図タイルを読み込めません。場所一覧とルートは利用できます。',mapLoading:'地図を一時的に利用できません。リストから場所を選び、外部地図を開いてください。',empty:'この種類の確認済みスポットはありません。',offline:'保存した住所、旅のルート、ガイドはオフラインでも利用できます。地図と最新時刻表には通信が必要です。',region:'地図上で選択しました。'}
+  }[language];
+  $('[data-places-title]').textContent = ui.title;
+  $('[data-places-intro]').textContent = ui.intro;
+  $('[data-places-offline]').textContent = ui.offline;
+  $('#placeList').setAttribute('aria-label',`${labels.city} · ${city.name}`);
+  const all = cityPlaces[city.id] || [];
+  const places = selectedPlaceType === 'all' ? all : all.filter(item => item.type === selectedPlaceType);
+  if (!places.some(item => item.id === selectedPlaceId)) selectedPlaceId = places[0]?.id || null;
+  const active = places.find(item => item.id === selectedPlaceId) || null;
+  $('#placeList').innerHTML = places.length ? places.map((item,index) => `<button class="place-row ${item.id===selectedPlaceId?'is-active':''}" type="button" role="option" aria-selected="${item.id===selectedPlaceId}" data-place="${item.id}"><span class="place-row-index">0${index+1}</span><span class="place-row-copy"><strong>${escapeHTML(item.name[language])}</strong><small>${escapeHTML(labels[item.type])}</small></span><span class="place-row-arrow" aria-hidden="true">↗</span></button>`).join('') : `<p class="places-empty">${escapeHTML(ui.empty)}</p>`;
+  if (active) {
+    const savedKey = `spot:${city.id}:${active.id}`;
+    const isSaved = savedPlaces.includes(savedKey);
+    const mapLink = mapSearch(`${active.name.en}, ${city.name}, Japan`);
+    const origin = destinationData.routes[city.id]?.origin || `${city.name}, Japan`;
+    $('#placeDetail').innerHTML = `<div class="place-detail-head"><span class="place-detail-type">${escapeHTML(labels[active.type])} · ${escapeHTML(city.name)}</span><h4>${escapeHTML(active.name[language])}</h4></div><button class="place-save" type="button" data-spot-save="${escapeHTML(savedKey)}" aria-pressed="${isSaved}">${escapeHTML(isSaved?labels.saved:labels.save)}</button><dl><div class="place-address"><dt>${escapeHTML(destinationData.labels[language].address)}</dt><dd>${escapeHTML(active.address[language])}</dd></div><div class="place-hours"><dt>${escapeHTML(destinationData.labels[language].hours)}</dt><dd>${escapeHTML(active.hours[language])}</dd></div><div><dt>${escapeHTML(labels.coordinates)}</dt><dd>${active.lat.toFixed(5)}, ${active.lng.toFixed(5)}</dd></div><div><dt>${escapeHTML(labels.checked)}</dt><dd>${escapeHTML(localizedDate(active.checkedAt))}</dd></div></dl><div class="place-detail-links"><a href="${escapeHTML(active.source)}" target="_blank" rel="noopener noreferrer">${escapeHTML(active.sourceName[language])} ↗</a><a href="${escapeHTML(mapLink)}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.open)} ↗</a><a href="${escapeHTML(mapDirections(origin,`${active.name.en}, ${city.name}, Japan`))}" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.directions)} ↗</a></div><p class="place-checked">${escapeHTML(labels.sourceMap)} · ${escapeHTML(localizedDate(active.checkedAt))}</p>`;
+    $('[data-spot-save]', $('#placeDetail')).addEventListener('click', event => toggleSavedPlace(event.currentTarget.dataset.spotSave));
+  } else $('#placeDetail').innerHTML = '';
+  $$('.place-row', $('#placeList')).forEach(button => button.addEventListener('click', () => { selectedPlaceId=button.dataset.place; renderPlaceExplorer(); }));
+  updatePlacesMap(places, active, labels, ui);
+}
+function loadLeaflet() {
+  if (window.L) return Promise.resolve(window.L);
+  if (placeMapPromise) return placeMapPromise;
+  placeMapPromise = new Promise((resolve,reject) => {
+    const script = document.createElement('script');
+    script.src = 'https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.js';
+    script.async = true;
+    script.onload = () => window.L ? resolve(window.L) : reject(new Error('Leaflet did not initialize'));
+    script.onerror = () => reject(new Error('Leaflet could not load'));
+    document.head.append(script);
+  });
+  return placeMapPromise;
+}
+async function updatePlacesMap(places, active, labels, ui) {
+  const host = $('#placesMap');
+  if (!host) return;
+  placeMapState={places,active,labels,ui};
+  const boot = async () => {
+    try {
+      ({places,active,labels,ui}=placeMapState);
+      const L = await loadLeaflet();
+      if (!placeMapInstance) {
+        placeMapInstance = L.map(host,{scrollWheelZoom:false,zoomControl:true,attributionControl:true,keyboard:true});
+        L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:`<a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener noreferrer">${escapeHTML(labels.osm)}</a>`}).addTo(placeMapInstance);
+        placeMapLayer = L.featureGroup().addTo(placeMapInstance);
+        placeMapInstance.on('tileerror',()=>{ $('#placesMapStatus').textContent=ui.tileError; });
+      }
+      placeMapLayer.clearLayers();
+      const icons = {attraction:'landmark',park:'park',cafe:'cafe',station:'station'};
+      places.forEach(point=>{
+        const icon=L.divIcon({className:`place-marker ${point.id===active?.id?'is-selected':''}`,html:`<span class="place-marker-pin" data-type="${icons[point.type]||'landmark'}" aria-hidden="true"></span>`,iconSize:[25,25],iconAnchor:[12,12]});
+        const marker=L.marker([point.lat,point.lng],{icon,title:point.name[language],alt:point.name[language],keyboard:true}).addTo(placeMapLayer);
+        marker.bindTooltip(point.name[language],{direction:'top',offset:[0,-10]});
+        marker.on('click',()=>{selectedPlaceId=point.id;renderPlaceExplorer();});
+      });
+      if (places.length>1) placeMapInstance.fitBounds(placeMapLayer.getBounds().pad(.18),{animate:!matchMedia('(prefers-reduced-motion: reduce)').matches,maxZoom:15});
+      else if (active) placeMapInstance.setView([active.lat,active.lng],15,{animate:!matchMedia('(prefers-reduced-motion: reduce)').matches});
+      else placeMapInstance.setView([findCity(selectedCityId).lat || 36.2,findCity(selectedCityId).lng || 138.2],5);
+      requestAnimationFrame(()=>placeMapInstance.invalidateSize());
+      $('#placesMapStatus').textContent=labels.osm;
+    } catch (error) {
+      $('#placesMapStatus').textContent=ui.mapLoading;
+      console.warn('Place map unavailable',error?.message||error);
+    }
+  };
+  if (placeMapInstance) { boot(); return; }
+  if ('IntersectionObserver' in window) {
+    if(placeMapObserver)return;
+    placeMapObserver=new IntersectionObserver(entries=>{if(entries.some(entry=>entry.isIntersecting)){placeMapObserver.disconnect();placeMapObserver=null;boot();}},{rootMargin:'240px'});
+    placeMapObserver.observe(host);
+  } else boot();
+}
+function selectCity(id) { selectedCityId = id; if(selectedPlaceRegion!=='all'&&!placeRegionCityIds[selectedPlaceRegion]?.includes(id))selectedPlaceRegion='all'; renderMap(); }
 function toggleSavedPlace(id) { savedPlaces = savedPlaces.includes(id) ? savedPlaces.filter(item => item !== id) : [...savedPlaces, id]; write(KEYS.places, savedPlaces); renderMap(); renderPlanner(); }
 
 function renderGuide() {
@@ -210,6 +323,11 @@ function renderCityPicker() {
   $$('[data-city-add]').forEach(button => button.addEventListener('click', () => route.includes(button.dataset.cityAdd) ? removeCity(button.dataset.cityAdd) : addCity(button.dataset.cityAdd)));
 }
 function removeCity(id) { route = route.filter(value => value !== id); write(KEYS.route, route); renderPlanner(); renderMap(); }
+function moveSavedPlace(index, direction) {
+  const next=index+direction;
+  if(next<0||next>=savedPlaces.length)return;
+  const reordered=[...savedPlaces];[reordered[index],reordered[next]]=[reordered[next],reordered[index]];savedPlaces=reordered;write(KEYS.places,savedPlaces);renderPlanner();
+}
 function moveCity(index, direction) {
   const next = index + direction;
   if (next < 0 || next >= route.length) return;
@@ -231,13 +349,25 @@ function renderPlanner() {
     $$('[data-remove]').forEach(button => button.addEventListener('click', () => removeCity(button.dataset.remove)));
   }
   $('#routeSaved').textContent = route.length ? t('planner.save') : '';
-  const placeRows = savedPlaces.map(key => {
-    const [cityId, stopIndex] = key.split('-');
-    const detail = guideCopy.cityDetails[cityId];
-    return detail?.day[Number(stopIndex)] ? `<li><span><strong>${escapeHTML(findCity(cityId).name)}</strong> · ${escapeHTML(detail.day[Number(stopIndex)])}</span><button type="button" data-unsave-place="${escapeHTML(key)}" aria-label="${escapeHTML(guideCopy.savedPlace)}">×</button></li>` : '';
+  const placeRows = savedPlaces.map((key,index) => {
+    let cityId,name,query;
+    if(key.startsWith('spot:')) {
+      const [,spotCity,spotId]=key.split(':');
+      const point=cityPlaces[spotCity]?.find(item=>item.id===spotId);
+      if(!point)return '';
+      cityId=spotCity;name=point.name[language];query=`${point.name.en}, ${findCity(cityId).name}, Japan`;
+    } else {
+      const [legacyCity, stopIndex] = key.split('-');
+      const detail=guideCopy.cityDetails[legacyCity];
+      if(!detail?.day[Number(stopIndex)])return '';
+      cityId=legacyCity;name=detail.day[Number(stopIndex)];query=`${stopQuery(name)}, ${findCity(cityId).name}, Japan`;
+    }
+    const origin=index>0?(()=>{const previous=savedPlaces[index-1];if(previous.startsWith('spot:')){const [,previousCity,previousId]=previous.split(':');const point=cityPlaces[previousCity]?.find(item=>item.id===previousId);return point?`${point.name.en}, ${findCity(previousCity).name}, Japan`:query;}const [previousCity,previousStop]=previous.split('-');return `${stopQuery(guideCopy.cityDetails[previousCity]?.day[Number(previousStop)]||findCity(previousCity).name)}, ${findCity(previousCity).name}, Japan`;})():(destinationData.routes[cityId]?.origin||`${findCity(cityId).name}, Japan`);
+    return `<li><span class="saved-place-copy"><strong>${escapeHTML(findCity(cityId).name)}</strong> · ${escapeHTML(name)}<a href="${escapeHTML(mapDirections(origin,query))}" target="_blank" rel="noopener noreferrer">${escapeHTML(destinationData.labels[language].directions)} ↗</a></span><span class="saved-place-controls"><button type="button" data-saved-move="${index}" data-direction="-1" aria-label="${escapeHTML(t('planner.moveUp'))}" ${index===0?'disabled':''}>↑</button><button type="button" data-saved-move="${index}" data-direction="1" aria-label="${escapeHTML(t('planner.moveDown'))}" ${index===savedPlaces.length-1?'disabled':''}>↓</button><button type="button" data-unsave-place="${escapeHTML(key)}" aria-label="${escapeHTML(guideCopy.savedPlace)}">×</button></span></li>`;
   }).join('');
   $('#savedPlaces').innerHTML = placeRows || `<li class="saved-empty">${escapeHTML(guideCopy.share === 'Copy trip link' ? 'Save stops from a city guide to see them here.' : guideCopy.share === '旅のリンクをコピー' ? '街のガイドから場所を保存すると、ここに表示されます。' : 'Сохраняйте остановки из городских маршрутов — они появятся здесь.')}</li>`;
   $$('[data-unsave-place]').forEach(button => button.addEventListener('click', () => toggleSavedPlace(button.dataset.unsavePlace)));
+  $$('[data-saved-move]').forEach(button=>button.addEventListener('click',()=>moveSavedPlace(Number(button.dataset.savedMove),Number(button.dataset.direction))));
   renderBudget();
 }
 
@@ -248,10 +378,39 @@ function setSyncMessage(message, active = false) {
   node.textContent = message;
   node.classList.toggle('is-active', active);
 }
-async function tripRequest(action, id, payload) {
+function savePendingTrip(value) {
+  sharedPending=value;
+  try { if(value)localStorage.setItem(KEYS.dirty,JSON.stringify(value));else localStorage.removeItem(KEYS.dirty); } catch {}
+}
+function pendingTripForCurrentLink() { return sharedPending?.tripId===sharedTripId ? sharedPending : null; }
+function rememberSharedEdit() {
+  if(!sharedTripId||applyingCloud)return;
+  const previous=pendingTripForCurrentLink();
+  savePendingTrip({tripId:sharedTripId,baseUpdatedAt:previous?.baseUpdatedAt??sharedUpdatedAt,basePayload:previous?.basePayload??sharedSnapshot??{version:1,route:[],places:[],checks:[],currency:'JPY',rate:1,days:7},payload:planPayload(),editedAt:new Date().toISOString()});
+}
+function mergeTripDraft(base, local, remote) {
+  const merged={version:1}, conflicts=[];
+  for(const key of ['route','places','checks']) {
+    const before=JSON.stringify(base?.[key]||[]), ours=local?.[key]||[], theirs=remote?.[key]||[];
+    const localChanged=JSON.stringify(ours)!==before, remoteChanged=JSON.stringify(theirs)!==before;
+    if(localChanged&&remoteChanged) { merged[key]=[...new Set([...ours,...theirs])]; if(JSON.stringify(ours)!==JSON.stringify(theirs))conflicts.push(key); }
+    else merged[key]=localChanged?ours:theirs;
+  }
+  for(const key of ['currency','rate','days']) {
+    const localChanged=local?.[key]!==base?.[key], remoteChanged=remote?.[key]!==base?.[key];
+    if(localChanged&&remoteChanged&&local[key]!==remote[key])conflicts.push(key);
+    merged[key]=localChanged?local[key]:remote[key];
+  }
+  return {payload:merged,conflicts};
+}
+function scheduleSharedSync(delay=650) {
+  clearTimeout(cloudSyncTimer);
+  cloudSyncTimer=setTimeout(()=>{cloudSyncTimer=null;syncSharedTrip();},delay);
+}
+async function tripRequest(action, id, payload, basePayload) {
   const response = await fetch(`${SUPABASE_URL}/functions/v1/trip-share`, {
     method:'POST', headers:{ 'Content-Type':'application/json', apikey:SUPABASE_PUBLISHABLE_KEY },
-    body:JSON.stringify({ action, ...(id ? { id } : {}), ...(payload ? { payload } : {}) })
+    body:JSON.stringify({ action, ...(id ? { id } : {}), ...(payload ? { payload } : {}), ...(basePayload ? {base_payload:basePayload} : {}) })
   });
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || `HTTP ${response.status}`);
@@ -259,23 +418,42 @@ async function tripRequest(action, id, payload) {
 }
 function queueSharedSync() {
   if (!sharedTripId || applyingCloud || !$('#syncState')) return;
-  clearTimeout(cloudSyncTimer);
-  cloudSyncTimer = setTimeout(() => { cloudSyncTimer = null; syncSharedTrip(); }, 650);
+  rememberSharedEdit();
+  scheduleSharedSync();
 }
 async function syncSharedTrip() {
-  if (!sharedTripId || cloudBusy) return;
+  if (!sharedTripId) return;
+  if(cloudBusy) { if(pendingTripForCurrentLink())scheduleSharedSync(650); return; }
   cloudBusy = true;
+  const pending=pendingTripForCurrentLink();
+  const payload=pending?.payload||planPayload();
+  const sent=JSON.stringify(payload);
+  const basePayload=pending?.basePayload||sharedSnapshot||{version:1,route:[],places:[],checks:[],currency:'JPY',rate:1,days:7};
   try {
-    const result = await tripRequest('update', sharedTripId, planPayload());
+    const result = await tripRequest('update', sharedTripId, payload, basePayload);
     sharedUpdatedAt = result.updated_at;
-    setSyncMessage(`${destinationData.labels[language].sync} · ${localizedDate(sharedUpdatedAt)}`, true);
+    sharedSnapshot=result.payload||payload;
+    const current=planPayload();
+    if(JSON.stringify(current)!==sent) {
+      const merged=mergeTripDraft(payload,current,sharedSnapshot);
+      applySharedPayload(merged.payload);
+      renderApp();
+      savePendingTrip({tripId:sharedTripId,baseUpdatedAt:sharedUpdatedAt,basePayload:sharedSnapshot,payload:planPayload(),editedAt:new Date().toISOString()});
+      scheduleSharedSync(650);
+    } else {
+      if(JSON.stringify(sharedSnapshot)!==sent) { applySharedPayload(sharedSnapshot); renderApp(); }
+      savePendingTrip(null);
+    }
+    const labels=destinationData.labels[language];
+    setSyncMessage(result.conflicts?.length?labels.syncMerged:`${labels.sync} · ${localizedDate(sharedUpdatedAt)}`,true);
   } catch { setSyncMessage(destinationData.labels[language].syncOffline); }
   finally { cloudBusy = false; }
 }
 function applySharedPayload(payload) {
   const validIds = new Set(locales.en.cities.map(city => city.id));
   route = Array.isArray(payload.route) ? [...new Set(payload.route.filter(id => validIds.has(id)))].slice(0,9) : [];
-  savedPlaces = Array.isArray(payload.places) ? [...new Set(payload.places.filter(key => { const [id,index] = String(key).split('-'); return validIds.has(id) && Number(index) >= 0 && Number(index) < 3; }))].slice(0,27) : [];
+  const validSpotKeys = new Set(Object.entries(cityPlaces).flatMap(([cityId,spots])=>spots.map(spot=>`spot:${cityId}:${spot.id}`)));
+  savedPlaces = Array.isArray(payload.places) ? [...new Set(payload.places.filter(key => { const value=String(key); if(validSpotKeys.has(value))return true; const [id,index] = value.split('-'); return validIds.has(id) && Number(index) >= 0 && Number(index) < 3; }))].slice(0,36) : [];
   completed = Array.isArray(payload.checks) ? [...new Set(payload.checks.filter(value => Number.isInteger(value) && value >= 0 && value < copy.checklist.length))] : [];
   budgetCurrency = ['JPY','USD','EUR','RUB'].includes(payload.currency) ? payload.currency : 'JPY';
   exchangeRate = Number(payload.rate) > 0 ? Number(payload.rate) : 1;
@@ -286,6 +464,7 @@ function applySharedPayload(payload) {
 }
 async function pullSharedTrip(silent = false) {
   if (!sharedTripId || cloudBusy || cloudSyncTimer) return;
+  if(pendingTripForCurrentLink()) { await syncSharedTrip(); return; }
   cloudBusy = true;
   if (!silent) setSyncMessage(destinationData.labels[language].syncLoading);
   try {
@@ -293,6 +472,7 @@ async function pullSharedTrip(silent = false) {
     if (!sharedUpdatedAt || result.updated_at !== sharedUpdatedAt) {
       applySharedPayload(result.payload);
       sharedUpdatedAt = result.updated_at;
+      sharedSnapshot=result.payload;
       renderApp();
     }
     setSyncMessage(`${destinationData.labels[language].sync} · ${localizedDate(sharedUpdatedAt)}`, true);
@@ -305,6 +485,7 @@ function startSharedPolling() {
   if (!sharedTripId) return;
   cloudPollTimer = setInterval(() => { if (!document.hidden) pullSharedTrip(true); }, 15000);
   document.addEventListener('visibilitychange', () => { if (!document.hidden) pullSharedTrip(true); });
+  addEventListener('online',()=>{ if(pendingTripForCurrentLink())syncSharedTrip(); else pullSharedTrip(true); });
 }
 async function copySharedLink() {
   const url = new URL(location.href);
@@ -322,6 +503,8 @@ async function sharePlan() {
     if (!sharedTripId) {
       const created = await tripRequest('create', null, planPayload());
       sharedTripId = created.id; sharedUpdatedAt = created.updated_at; write(KEYS.trip, sharedTripId);
+      sharedSnapshot=created.payload||planPayload();
+      savePendingTrip(null);
       const url = new URL(location.href); url.searchParams.delete('plan'); url.searchParams.set('trip', sharedTripId); history.replaceState(null, '', url);
       startSharedPolling();
     } else await syncSharedTrip();
@@ -403,7 +586,8 @@ function renderSearch(query = '') {
     ...copy.seasonsData.map(item => ({ title: item.place, detail: item.time, kind: 'season', id: item.key })),
     ...copy.eras.map((item, id) => ({ title: item.name, detail: item.date, kind: 'era', id })),
     ...extraCopy.voices.people.map(item => ({ title: item.name, detail: item.role, kind: 'voice', id: item.id })),
-    ...extraCopy.anime.films.map((item, id) => ({ title: item.title, detail: `${item.creator} · ${item.year}`, kind: 'anime', id }))
+    ...extraCopy.anime.films.map((item, id) => ({ title: item.title, detail: `${item.creator} · ${item.year}`, kind: 'anime', id })),
+    ...Object.entries(cityPlaces).flatMap(([cityId, places]) => places.map(place => ({ title: place.name[language], detail: findCity(cityId).name, kind: 'spot', id: `${cityId}::${place.id}` })))
   ];
   const results = entries.filter(item => `${item.title} ${item.detail}`.toLocaleLowerCase(language === 'ja' ? 'ja-JP' : language === 'ru' ? 'ru-RU' : 'en-US').includes(q)).slice(0, 8);
   $('#searchResults').innerHTML = results.length ? results.map(item => `<button type="button" class="search-result" data-kind="${item.kind}" data-id="${item.id}"><span>${escapeHTML(item.title)}</span><span>${escapeHTML(item.detail)} ↗</span></button>`).join('') : `<p class="search-empty">${escapeHTML(t('nav.noResults'))}</p>`;
@@ -416,6 +600,7 @@ function renderSearch(query = '') {
     if (kind === 'era') { selectedEra = Number(id); renderTimeline(); $('#culture').scrollIntoView({ behavior: 'smooth' }); }
     if (kind === 'voice') { selectedVoice = id; renderVoices(); $('#voices').scrollIntoView({ behavior: 'smooth' }); }
     if (kind === 'anime') { selectedAnime = Number(id); renderAnime(); $('#anime').scrollIntoView({ behavior: 'smooth' }); }
+    if (kind === 'spot') { const [cityId,placeId]=id.split('::'); selectedCityId=cityId; selectedPlaceType='all'; selectedPlaceId=placeId; renderMap(); $('#placesExplorer').scrollIntoView({ behavior: matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth' }); }
   }));
 }
 
@@ -440,7 +625,7 @@ function initEvents() {
   const updateHeader = () => $('.site-header').classList.toggle('scrolled', window.scrollY > 50);
   addEventListener('scroll', updateHeader, { passive: true });
   updateHeader();
-  $('#languageSelect').addEventListener('change', event => { language = event.target.value; write(KEYS.lang, language); renderApp(); });
+  $('#languageSelect').addEventListener('change', event => { language = event.target.value; write(KEYS.lang, language); renderApp(); window.dispatchEvent(new CustomEvent('nippon:language',{detail:language})); });
   $('#menuToggle').addEventListener('click', event => {
     const open = event.currentTarget.getAttribute('aria-expanded') !== 'true';
     event.currentTarget.setAttribute('aria-expanded', String(open)); $('#mobileNav').classList.toggle('open', open);
@@ -468,8 +653,24 @@ function initEvents() {
   $('#regionFilter').addEventListener('change', event => {
     selectedRegion = event.target.value;
     if (selectedRegion !== 'all' && findCity(selectedCityId).region !== selectedRegion) selectedCityId = copy.cities.find(city => city.region === selectedRegion)?.id || selectedCityId;
+    selectedPlaceRegion = selectedRegion === 'all' ? 'all' : Object.entries(placeRegionCityIds).find(([,ids])=>ids.includes(selectedCityId))?.[0] || 'all';
     renderMap();
   });
+  $('#placeRegionFilter').addEventListener('change', event => {
+    selectedPlaceRegion = event.target.value;
+    const regionCities = selectedPlaceRegion === 'all' ? copy.cities : copy.cities.filter(city=>placeRegionCityIds[selectedPlaceRegion]?.includes(city.id));
+    if (!regionCities.some(city=>city.id===selectedCityId)) selectedCityId=regionCities[0]?.id || selectedCityId;
+    selectedRegion = selectedPlaceRegion === 'all' ? 'all' : findCity(selectedCityId).region;
+    renderMap();
+  });
+  $('#placeCitySelect').addEventListener('change', event => {
+    selectedCityId = event.target.value;
+    const city = findCity(selectedCityId);
+    if (selectedRegion !== 'all' && city.region !== selectedRegion) selectedRegion = 'all';
+    if (selectedPlaceRegion !== 'all' && !placeRegionCityIds[selectedPlaceRegion]?.includes(city.id)) selectedPlaceRegion='all';
+    renderMap();
+  });
+  $('#placeTypeFilter').addEventListener('change', event => { selectedPlaceType=event.target.value; selectedPlaceId=null; renderPlaceExplorer(); });
   $('#currencySelect').addEventListener('change', event => {
     budgetCurrency = event.target.value;
     const rates = { JPY: 1, USD: 150, EUR: 163, RUB: 1.6 };
@@ -587,4 +788,5 @@ renderApp();
 initEvents();
 initThreeScene();
 importSharedPlan();
+if ('serviceWorker' in navigator && isSecureContext) navigator.serviceWorker.register('./service-worker.js',{scope:'./'}).catch(error=>console.info('Offline guide is not available in this browser',error?.message||error));
 
