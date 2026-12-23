@@ -17,7 +17,10 @@
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Serif:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css" />
     <link rel="stylesheet" href="./editorial.css?v=20261223-2" />
-    <script type="module" src="./app.js?v=20261223-2"></script>
+    <link rel="stylesheet" href="./community.css?v=20261223-1" />
+    <link rel="stylesheet" href="./places.css?v=20261223-1" />
+    <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/leaflet@1.9.4/dist/leaflet.css" />
+    <script type="module" src="./app.js?v=20261223-4"></script>
   </head>
   <body>
     <a class="skip-link" href="#main">Перейти к содержанию</a>
@@ -29,6 +32,7 @@
         <a href="#anime" data-t="nav.anime">Аниме</a>
         <a href="#guide" data-guide-nav>Путеводитель</a>
         <a href="#journey" data-t="nav.plan">Моё путешествие</a>
+        <a href="#community" data-t="nav.community">Сообщество</a>
       </nav>
       <div class="header-tools">
         <button class="icon-button search-trigger" id="searchOpen" type="button" aria-label="Поиск по сайту">
@@ -38,7 +42,7 @@
         <button class="mobile-menu icon-button" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button>
       </div>
     </header>
-    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация"><a href="#discover" data-t="nav.discover">Открыть Японию</a><a href="#culture" data-t="nav.culture">Культура</a><a href="#anime" data-t="nav.anime">Аниме</a><a href="#guide" data-guide-nav>Путеводитель</a><a href="#journey" data-t="nav.plan">Моё путешествие</a></nav>
+    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация"><a href="#discover" data-t="nav.discover">Открыть Японию</a><a href="#culture" data-t="nav.culture">Культура</a><a href="#anime" data-t="nav.anime">Аниме</a><a href="#guide" data-guide-nav>Путеводитель</a><a href="#journey" data-t="nav.plan">Моё путешествие</a><a href="#community" data-t="nav.community">Сообщество</a></nav>
 
     <main id="main">
       <section class="hero" aria-labelledby="heroTitle">
@@ -111,6 +115,10 @@
           </div>
           <aside class="city-panel reveal" id="cityPanel" aria-live="polite"></aside>
         </div>
+        <section class="places-explorer reveal" aria-labelledby="placesExplorerTitle">
+          <div class="places-explorer-head"><div><p class="eyebrow light-eyebrow" data-t="map.overline">Архипелаг впечатлений</p><h3 id="placesExplorerTitle" data-places-title>Места, которые стоит прожить.</h3><p data-places-intro>От большой истории — к паркам, небольшим кафе и станциям рядом.</p></div><div class="places-filters"><label><span data-place-label="region">Регион</span><select id="placeRegionFilter" aria-label="Выбрать регион"></select></label><label><span data-place-label="city">Город</span><select id="placeCitySelect" aria-label="Выбрать город"></select></label><label><span data-place-label="filter">Тип места</span><select id="placeTypeFilter" aria-label="Выбрать тип места"></select></label></div></div>
+          <div class="places-workspace"><div class="places-map-column"><div id="placesMap" role="region" aria-label="Интерактивная карта мест" data-place-aria="mapAlt"><div class="places-map-fallback"><span>日本</span></div></div><p class="places-map-status" id="placesMapStatus" role="status" aria-live="polite"></p><p class="places-offline-note" data-places-offline>Сохранённые адреса доступны без сети. Карта и актуальные расписания требуют подключения.</p></div><div class="places-list-column"><div class="places-list" id="placeList" role="listbox" aria-label="Места выбранного города"></div><aside class="place-detail" id="placeDetail" aria-live="polite"></aside></div></div>
+        </section>
       </section>
 
       <section class="timeline-section section-pad" id="culture">
@@ -135,6 +143,21 @@
         <div class="anime-layout reveal"><article class="anime-feature" id="animeFeature" aria-live="polite"></article><nav class="anime-index" id="animeIndex" data-aria-t="anime.selectList" aria-label="Выбор аниме"></nav></div>
         <p class="anime-footnote" data-t="anime.note">Ссылки открывают страницы произведений на AnimeGo. Доступность каталога зависит от региона.</p>
       </section>
+
+      <section class="community-section section-pad" id="community" aria-labelledby="communityTitle">
+        <div class="community-heading reveal"><div><p class="eyebrow dark-eyebrow" data-community="eyebrow">Сообщество · NIPPON WORLD</p><h2 class="display-title" id="communityTitle" data-community="title">Япония — тема для разговора.</h2></div><p class="community-intro" data-community="intro">Обменивайтесь маршрутами, впечатлениями и вопросами с другими людьми, которые любят Японию.</p></div>
+        <div class="community-shell">
+          <aside class="community-rooms" aria-label="Комнаты сообщества" data-community-aria="rooms"><p class="community-label" data-community="roomsLabel">Выберите круг</p><div id="communityRoomList" role="group" aria-label="Темы сообщества"></div><p class="community-room-note" data-community="roomNote">Разговоры открыты всем. Публикации видны посетителям сайта.</p></aside>
+          <div class="community-main">
+            <div class="community-feed-head"><div><span class="community-kicker" id="communityRoomKicker"></span><h3 id="communityRoomTitle"></h3><p id="communityRoomDescription"></p></div><div class="community-live"><span aria-hidden="true"></span><span id="communityConnection" role="status" aria-live="polite"></span></div></div>
+            <div class="community-auth" id="communityAuth" aria-live="polite"></div>
+            <form class="community-composer" id="communityPostForm"><label for="communityPostText" id="communityPostLabel"></label><textarea id="communityPostText" maxlength="1200" rows="3" required></textarea><div class="community-compose-foot"><p id="communityPrivacyNote"></p><button class="community-submit" id="communityPostSubmit" type="submit"></button></div></form>
+            <div class="community-posts" id="communityPosts" aria-live="polite"></div>
+          </div>
+          <aside class="community-conversation"><div class="conversation-heading"><p class="community-label" data-community="liveLabel">Живой разговор</p><h3 data-community="liveTitle">Сейчас в комнате</h3></div><div class="community-messages" id="communityMessages" aria-live="polite"></div><form class="community-chat-form" id="communityChatForm"><label class="sr-only" for="communityChatText" id="communityChatLabel"></label><textarea id="communityChatText" maxlength="1000" rows="2" required></textarea><button type="submit" id="communityChatSubmit" aria-label="Send message">↗</button></form></aside>
+        </div>
+      </section>
+      <dialog class="community-report-dialog" id="communityReportDialog" aria-labelledby="communityReportTitle"><form id="communityReportForm"><button class="community-report-close" id="communityReportClose" type="button" aria-label="Закрыть">×</button><p class="eyebrow dark-eyebrow" data-report="eyebrow">Сообщить модераторам</p><h2 id="communityReportTitle"></h2><p id="communityReportIntro"></p><label><span id="communityReportReasonLabel"></span><select id="communityReportReason" required></select></label><label><span id="communityReportDetailsLabel"></span><textarea id="communityReportDetails" maxlength="500" rows="3"></textarea></label><p class="community-report-status" id="communityReportStatus" role="status" aria-live="polite"></p><div class="community-report-actions"><button type="button" id="communityReportCancel"></button><button type="submit" id="communityReportSubmit"></button></div></form></dialog>
 
       <section class="guide-section section-pad" id="guide">
         <div class="guide-heading reveal"><p class="eyebrow dark-eyebrow" id="guideOverline"></p><h2 class="display-title" id="guideTitle"></h2><p id="guideIntro"></p><span class="guide-kanji" aria-hidden="true">旅</span></div>
@@ -161,6 +184,7 @@
     <dialog class="gallery-dialog" id="galleryDialog"><button class="dialog-close gallery-close" id="galleryClose" type="button" aria-label="Закрыть галерею">×</button><button class="gallery-arrow gallery-prev" id="galleryPrev" type="button" aria-label="Предыдущее изображение">←</button><figure><img id="galleryImage" alt=""/><figcaption><span id="galleryName"></span><span id="galleryCaption"></span></figcaption></figure><button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее изображение">→</button><span class="gallery-position" id="galleryPosition"></span></dialog>
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
     <noscript>Для интерактивного путешествия включите JavaScript.</noscript>
+  <script type="module" src="./community.js?v=20261223-2"></script>
   </body>
 </html>
 
