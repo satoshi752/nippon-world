@@ -1,0 +1,147 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#101820" />
+    <meta name="description" content="Авторское цифровое путешествие по Японии: города, сезоны, культура и маршрут, собранный вами." />
+    <meta property="og:type" content="website" />
+    <meta property="og:title" content="NIPPON WORLD — Япония, прожитая изнутри" />
+    <meta property="og:description" content="Авторское цифровое путешествие по Японии." />
+    <meta property="og:image" content="https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1600&q=85" />
+    <meta name="robots" content="index,follow" />
+    <title>NIPPON WORLD — Япония, прожитая изнутри</title>
+    <link rel="preconnect" href="https://images.unsplash.com" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Serif:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@400;500;600&display=swap" rel="stylesheet" />
+    <link rel="stylesheet" href="./styles.css" />
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <a class="skip-link" href="#main">Перейти к содержанию</a>
+    <header class="site-header" id="top">
+      <a class="brand" href="#top" aria-label="NIPPON WORLD home"><span class="brand-mark" aria-hidden="true">日</span><span class="brand-name">NIPPON<br><i>WORLD</i></span></a>
+      <nav class="main-nav" aria-label="Основная навигация" data-aria-t="nav.primary">
+        <a href="#discover" data-t="nav.discover">Открыть Японию</a>
+        <a href="#culture" data-t="nav.culture">Культура</a>
+        <a href="#journey" data-t="nav.plan">Моё путешествие</a>
+      </nav>
+      <div class="header-tools">
+        <button class="icon-button search-trigger" id="searchOpen" type="button" aria-label="Поиск по сайту">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.8" cy="10.8" r="6.8"/><path d="m16 16 5 5"/></svg>
+        </button>
+        <label class="language-switch"><span class="sr-only" data-t="nav.language">Язык сайта</span><select id="languageSelect" aria-label="Язык сайта"><option value="ru">RU</option><option value="en">EN</option><option value="ja">日本語</option></select><span class="lang-chevron" aria-hidden="true">⌄</span></label>
+        <button class="mobile-menu icon-button" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button>
+      </div>
+    </header>
+    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация"><a href="#discover" data-t="nav.discover">Открыть Японию</a><a href="#culture" data-t="nav.culture">Культура</a><a href="#journey" data-t="nav.plan">Моё путешествие</a></nav>
+
+    <main id="main">
+      <section class="hero" aria-labelledby="heroTitle">
+        <div class="hero-photo" role="img" aria-label="Традиционный переулок Киото в мягком вечернем свете" data-aria-t="hero.imageAlt"></div>
+        <div class="hero-grain" aria-hidden="true"></div>
+        <div class="hero-orbit" aria-hidden="true"><span></span></div>
+        <div class="hero-content">
+          <p class="eyebrow hero-eyebrow" data-t="hero.eyebrow">Цифровое путешествие · 01 / 04</p>
+          <h1 id="heroTitle" data-t-html="hero.title">NIPPON<br>WORLD</h1>
+          <div class="hero-bottomline">
+            <p class="hero-subtitle" data-t="hero.subtitle">日本 — между тишиной сада и ритмом большого города.</p>
+            <a class="round-link" href="#intro" aria-label="Начать путешествие" data-aria-t="hero.cta"><span class="round-link-text" data-t="hero.cta">Начать путешествие</span><span class="round-arrow" aria-hidden="true">↘</span></a>
+          </div>
+        </div>
+        <div class="hero-jp" aria-hidden="true">日本</div>
+        <div class="hero-caption"><span data-t="hero.note">От северных снегов до островов юга</span><span class="caption-rule"></span><span>35° 00′ N / 135° 46′ E</span></div>
+        <div class="hero-scene-wrap">
+          <div class="hero-scene" id="heroScene" aria-label="Сцена: у подножия Фудзи" data-aria-t="hero.scene" role="img">
+            <div class="scene-fallback" aria-hidden="true"><span class="fallback-sun"></span><span class="fallback-fuji"></span><span class="fallback-torii"><i></i><b></b><em></em></span></div>
+          </div>
+          <p class="scene-caption"><span class="scene-caption-dot"></span><span data-t="hero.scene">Сцена: у подножия Фудзи</span></p>
+        </div>
+        <a class="scroll-cue" href="#intro"><span class="scroll-line"></span><span data-t="hero.scroll">Листайте, чтобы исследовать</span></a>
+      </section>
+
+      <section class="intro section-pad" id="intro">
+        <div class="section-rail"><span>01</span><span class="rail-line"></span><span>日本</span></div>
+        <div class="intro-grid">
+          <div class="intro-copy reveal">
+            <p class="eyebrow dark-eyebrow" data-t="intro.overline">Почувствуйте место</p>
+            <h2 class="display-title" data-t-html="intro.title">Страна, которая меняется<br>с каждым поворотом.</h2>
+            <p class="intro-body" data-t="intro.body">Утро начинается с тишины храма. Вечер растворяется в огнях переулка. Япония — не один маршрут, а сотни способов увидеть мир чуть внимательнее.</p>
+            <a class="text-link" href="#seasons"><span data-t="intro.link">Найти своё время года</span><span aria-hidden="true">↘</span></a>
+          </div>
+          <div class="intro-image reveal" data-parallax="0.08">
+            <img src="https://images.unsplash.com/photo-1478436127897-769e1b3f0f36?auto=format&fit=crop&w=1100&q=82" alt="Свет пробивается через бамбуковую рощу в Киото" data-alt-t="intro.imageAlt" loading="lazy" />
+            <span class="image-index">01 <i>/</i> 08</span>
+            <span class="image-vertical" data-t="intro.marker">34°59′ с. ш. · 135°46′ в. д.</span>
+          </div>
+        </div>
+        <div class="intro-jp-mark" aria-hidden="true">景</div>
+      </section>
+
+      <section class="season-section section-pad" id="seasons">
+        <div class="section-heading reveal"><div><p class="eyebrow dark-eyebrow" data-t="seasons.overline">Календарь впечатлений</p><h2 class="display-title" data-t="seasons.title">Япония в своём сезоне</h2></div><p class="section-deck" data-t="seasons.body">Выберите время — и посмотрите, куда ведёт дорога.</p></div>
+        <div class="season-layout">
+          <div class="season-tabs" role="tablist" aria-label="Время года" id="seasonTabs" data-aria-t="seasons.tabLabel"></div>
+          <article class="season-feature reveal" id="seasonFeature" aria-live="polite"></article>
+        </div>
+        <div class="season-bottom"><span class="eyebrow dark-eyebrow" data-t="seasons.seasonTag">Сезонный маршрут</span><span class="season-bottom-line"></span><span class="season-current" id="seasonCurrent"></span></div>
+      </section>
+
+      <section class="map-section section-pad" id="discover">
+        <div class="map-intro reveal"><p class="eyebrow light-eyebrow" data-t="map.overline">Архипелаг впечатлений</p><h2 class="display-title" data-t="map.title">Путь с севера на юг</h2><p data-t="map.body">У каждого региона свой темп. Выберите точку — и загляните внутрь.</p><label class="region-control"><span data-t="map.filter">Показать регион</span><select id="regionFilter" aria-label="Показать регион" data-aria-t="map.filter"></select></label></div>
+        <div class="map-layout">
+          <div class="map-visual reveal">
+            <div class="map-label map-label-north">HOKKAIDO <span>43° N</span></div>
+            <svg class="japan-map" viewBox="0 0 760 520" role="img" aria-label="Схематичная карта Японии с городами" data-aria-t="map.mapAlt">
+              <defs><filter id="mapGlow"><feGaussianBlur stdDeviation="3" result="blur"/><feMerge><feMergeNode in="blur"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>
+              <path class="land land-hokkaido" d="M545 55 C577 30 629 44 645 75 C659 104 637 131 610 137 C585 142 563 125 545 108 C528 92 528 69 545 55Z"/>
+              <path class="land land-honshu" d="M531 142 C549 155 557 181 548 198 C540 215 525 224 510 242 C497 258 484 282 463 299 C445 315 431 327 418 345 C404 363 385 370 364 365 C346 361 335 348 319 340 C303 333 289 333 282 320 C275 306 288 290 304 280 C319 271 333 260 346 244 C358 230 370 212 384 197 C403 177 423 158 450 147 C478 135 508 131 531 142Z"/>
+              <path class="land land-shikoku" d="M321 361 C340 350 367 352 381 365 C391 376 381 390 362 396 C344 400 320 394 310 383 C302 375 309 367 321 361Z"/>
+              <path class="land land-kyushu" d="M272 359 C289 355 303 366 308 381 C312 397 300 411 290 427 C280 444 270 460 251 464 C231 468 215 449 216 430 C218 412 228 397 238 383 C246 370 257 361 272 359Z"/>
+              <path class="land land-okinawa" d="M177 481 C184 478 191 483 189 489 C186 495 177 496 173 491 C171 487 173 483 177 481Z"/>
+              <path class="rail-route" d="M594 106 C562 152 532 170 512 209 C495 242 479 267 450 287 C425 304 400 324 371 354 C341 380 298 396 264 422"/>
+              <g id="mapMarkers"></g>
+            </svg>
+            <div class="map-coordinate"><span data-t="map.mapLabel">Японский архипелаг · 9 направлений</span></div>
+            <span class="map-label map-label-south">KYUSHU <span>33° N</span></span>
+          </div>
+          <aside class="city-panel reveal" id="cityPanel" aria-live="polite"></aside>
+        </div>
+      </section>
+
+      <section class="timeline-section section-pad" id="culture">
+        <div class="timeline-heading reveal"><p class="eyebrow dark-eyebrow" data-t="timeline.overline">Слои времени</p><h2 class="display-title" data-t="timeline.title">Вчера становится частью сегодня</h2><p data-t="timeline.body">Пять эпох, в которых менялась Япония — и то, что осталось с ней.</p></div>
+        <div class="timeline" id="timeline"></div>
+        <div class="era-detail reveal" id="eraDetail" aria-live="polite"></div>
+      </section>
+
+      <section class="culture-section section-pad" id="taste">
+        <div class="culture-intro reveal"><p class="eyebrow light-eyebrow" data-t="culture.overline">Вкус и форма</p><h2 class="display-title" data-t-html="culture.title">Маленькие ритуалы<br>большого вкуса</h2><p data-t="culture.body">Здесь важна не только подача. Важны сезон, пауза и жест, которым чашку возвращают на стол.</p><span class="culture-jp" aria-hidden="true">食</span></div>
+        <div class="food-gallery" id="foodGallery"></div>
+        <div class="culture-footer"><span data-t="culture.items">Истории за столом</span><span class="culture-rule"></span><button class="inline-button" id="openGallery" type="button"><span data-t="culture.seeGallery">Открыть галерею</span><span aria-hidden="true">↗</span></button></div>
+      </section>
+
+      <section class="planner-section section-pad" id="journey">
+        <div class="planner-heading reveal"><p class="eyebrow dark-eyebrow" data-t="planner.overline">Ваша Япония</p><h2 class="display-title" data-t="planner.title">Маршрут начинается здесь</h2><p data-t="planner.body">Соберите несколько городов — и оставьте место для незапланированных поворотов.</p></div>
+        <div class="planner-grid">
+          <div class="route-builder reveal"><div class="route-head"><span class="eyebrow dark-eyebrow" data-t="planner.addCity">Добавить город</span><span class="route-count" id="routeCount"></span></div><div class="city-picker" id="cityPicker"></div><ol class="route-list" id="routeList" aria-live="polite"></ol><div class="route-footer"><span id="routeSaved" aria-live="polite"></span><button class="quiet-button" id="clearRoute" type="button" data-t="planner.clear">Очистить маршрут</button></div></div>
+          <div class="travel-tools">
+            <section class="budget-card reveal"><div class="tool-heading"><div><p class="eyebrow light-eyebrow" data-t="planner.budget">Черновой бюджет</p><h3 data-t="planner.budgetTitle">Сколько стоит день?</h3></div><span class="tool-symbol" aria-hidden="true">¥</span></div><p class="tool-copy" data-t="planner.budgetBody">Поменяйте курс вручную — расчёт обновится сразу.</p>
+              <div class="budget-controls"><label><span data-t="planner.currency">Валюта</span><select id="currencySelect"><option value="JPY">JPY</option><option value="USD">USD</option><option value="EUR">EUR</option><option value="RUB">RUB</option></select></label><label><span id="rateLabel">1 единица = ¥</span><input id="exchangeRate" type="number" min="0.01" step="0.01" value="1" inputmode="decimal" /></label><label><span data-t="planner.daysLabel">Дней в поездке</span><input id="tripDays" type="number" min="1" max="60" step="1" value="7" inputmode="numeric" /></label></div>
+              <div class="budget-lines" id="budgetLines"></div><div class="budget-total"><span data-t="planner.estimate">Ориентировочная сумма</span><strong id="budgetTotal"></strong></div>
+            </section>
+            <section class="checklist-card reveal"><div class="tool-heading"><div><p class="eyebrow dark-eyebrow" data-t="planner.progress">Готовность</p><h3 data-t="planner.checklistTitle">Перед вылетом</h3></div><span class="check-count" id="checkCount">0 / 5</span></div><p class="tool-copy" data-t="planner.checklistBody">Собирайте спокойствие по пунктам. Прогресс сохранится на этом устройстве.</p><div class="progress-track"><span id="progressFill"></span></div><ul class="check-list" id="checkList"></ul><button class="quiet-button checklist-reset" id="resetChecklist" type="button" data-t="planner.reset">Сбросить список</button></section>
+          </div>
+        </div>
+      </section>
+    </main>
+    <footer class="site-footer section-pad"><div class="footer-main"><div class="footer-wordmark">NIPPON<br><i>WORLD</i><span>日本</span></div><p class="footer-manifesto" data-t-html="footer.manifesto">Замедлиться.<br>Замечать больше.</p><p class="footer-about" data-t="footer.about">Независимый проект о Японии — её местах, людях и переменах.</p></div><div class="footer-bottom"><span>© 2025 NIPPON WORLD</span><span data-t="footer.credits">Создано с любопытством к Японии</span><span data-t="footer.legal">Учебный концепт · Не официальный туристический портал</span><a href="#top" data-t="footer.top">Наверх ↑</a></div></footer>
+
+    <dialog class="search-dialog" id="searchDialog"><form method="dialog" class="dialog-head"><label for="siteSearch" class="eyebrow dark-eyebrow" data-t="nav.search">Поиск по сайту</label><button class="dialog-close" type="submit" aria-label="Закрыть">×</button></form><input id="siteSearch" type="search" autocomplete="off" placeholder="Токио, матча, осень…" /><div class="search-results" id="searchResults"></div></dialog>
+    <dialog class="gallery-dialog" id="galleryDialog"><button class="dialog-close gallery-close" id="galleryClose" type="button" aria-label="Закрыть галерею">×</button><button class="gallery-arrow gallery-prev" id="galleryPrev" type="button" aria-label="Предыдущее изображение">←</button><figure><img id="galleryImage" alt=""/><figcaption><span id="galleryName"></span><span id="galleryCaption"></span></figcaption></figure><button class="gallery-arrow gallery-next" id="galleryNext" type="button" aria-label="Следующее изображение">→</button><span class="gallery-position" id="galleryPosition"></span></dialog>
+    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <noscript>Для интерактивного путешествия включите JavaScript.</noscript>
+  </body>
+</html>
+
