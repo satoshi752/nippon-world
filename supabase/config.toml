@@ -1,0 +1,5 @@
+project_id = "bguvdpxhgdyadnppyfcx"
+
+[functions.trip-share]
+verify_jwt = false
+
