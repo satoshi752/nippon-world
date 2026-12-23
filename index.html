@@ -16,6 +16,7 @@
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Noto+Serif:wght@400;500;600&family=Noto+Sans+JP:wght@400;500;600&family=Noto+Serif+JP:wght@400;500;600&display=swap" rel="stylesheet" />
     <link rel="stylesheet" href="./styles.css" />
+    <link rel="stylesheet" href="./editorial.css" />
     <script type="module" src="./app.js"></script>
   </head>
   <body>
@@ -25,6 +26,7 @@
       <nav class="main-nav" aria-label="Основная навигация" data-aria-t="nav.primary">
         <a href="#discover" data-t="nav.discover">Открыть Японию</a>
         <a href="#culture" data-t="nav.culture">Культура</a>
+        <a href="#anime" data-t="nav.anime">Аниме</a>
         <a href="#journey" data-t="nav.plan">Моё путешествие</a>
       </nav>
       <div class="header-tools">
@@ -35,7 +37,7 @@
         <button class="mobile-menu icon-button" id="menuToggle" type="button" aria-label="Открыть меню" aria-expanded="false"><span></span><span></span></button>
       </div>
     </header>
-    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация"><a href="#discover" data-t="nav.discover">Открыть Японию</a><a href="#culture" data-t="nav.culture">Культура</a><a href="#journey" data-t="nav.plan">Моё путешествие</a></nav>
+    <nav class="mobile-nav" id="mobileNav" aria-label="Мобильная навигация"><a href="#discover" data-t="nav.discover">Открыть Японию</a><a href="#culture" data-t="nav.culture">Культура</a><a href="#anime" data-t="nav.anime">Аниме</a><a href="#journey" data-t="nav.plan">Моё путешествие</a></nav>
 
     <main id="main">
       <section class="hero" aria-labelledby="heroTitle">
@@ -116,10 +118,21 @@
         <div class="era-detail reveal" id="eraDetail" aria-live="polite"></div>
       </section>
 
+      <section class="voices-section section-pad" id="voices">
+        <div class="voices-heading reveal"><p class="eyebrow dark-eyebrow" data-t="voices.overline">Люди и воображение</p><h2 class="display-title" data-t-html="voices.title">Голоса, которые<br>создали Японию.</h2><p data-t="voices.body">От придворной прозы эпохи Хэйан до миров кино, рождённых в Токио.</p></div>
+        <div class="voice-layout reveal"><div class="voice-portrait"><img id="voiceImage" src="" alt="" loading="lazy"><span class="voice-image-note" id="voiceImageNote"></span><span class="voice-index" id="voiceIndex"></span></div><article class="voice-story" id="voiceStory" aria-live="polite"></article><nav class="voice-index-list" id="voiceIndexList" data-aria-t="voices.select" aria-label="Выбрать автора"></nav></div>
+      </section>
+
       <section class="culture-section section-pad" id="taste">
         <div class="culture-intro reveal"><p class="eyebrow light-eyebrow" data-t="culture.overline">Вкус и форма</p><h2 class="display-title" data-t-html="culture.title">Маленькие ритуалы<br>большого вкуса</h2><p data-t="culture.body">Здесь важна не только подача. Важны сезон, пауза и жест, которым чашку возвращают на стол.</p><span class="culture-jp" aria-hidden="true">食</span></div>
         <div class="food-gallery" id="foodGallery"></div>
         <div class="culture-footer"><span data-t="culture.items">Истории за столом</span><span class="culture-rule"></span><button class="inline-button" id="openGallery" type="button"><span data-t="culture.seeGallery">Открыть галерею</span><span aria-hidden="true">↗</span></button></div>
+      </section>
+
+      <section class="anime-section section-pad" id="anime">
+        <div class="anime-heading reveal"><p class="eyebrow light-eyebrow" data-t="anime.overline">Анимация · новая классика</p><h2 class="display-title" data-t-html="anime.title">Истории, которые<br>остаются с тобой.</h2><p data-t="anime.body">Семь авторских миров — от тихой магии леса до неонового пульса Токио.</p><span class="anime-mark" aria-hidden="true">映</span></div>
+        <div class="anime-layout reveal"><article class="anime-feature" id="animeFeature" aria-live="polite"></article><nav class="anime-index" id="animeIndex" data-aria-t="anime.selectList" aria-label="Выбор аниме"></nav></div>
+        <p class="anime-footnote" data-t="anime.note">Ссылки открывают страницы произведений на AnimeGo. Доступность каталога зависит от региона.</p>
       </section>
 
       <section class="planner-section section-pad" id="journey">
