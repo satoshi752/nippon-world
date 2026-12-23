@@ -1,7 +1,7 @@
 export const locales = {
   ru: {
     code: 'ru', name: 'Русский', metaTitle: 'NIPPON WORLD — Япония, прожитая изнутри', metaDescription: 'Авторское цифровое путешествие по Японии: города, сезоны, культура и маршрут, собранный вами.',
-    nav: { discover: 'Открыть Японию', culture: 'Культура', plan: 'Моё путешествие', search: 'Поиск по сайту', menu: 'Открыть меню', close: 'Закрыть', primary: 'Основная навигация', language: 'Язык сайта', skip: 'Перейти к содержанию', noResults: 'Ничего не найдено.' },
+    nav: { discover: 'Открыть Японию', culture: 'Культура', anime: 'Аниме', community: 'Сообщество', plan: 'Моё путешествие', search: 'Поиск по сайту', menu: 'Открыть меню', close: 'Закрыть', primary: 'Основная навигация', language: 'Язык сайта', skip: 'Перейти к содержанию', noResults: 'Ничего не найдено.' },
     hero: { eyebrow: 'Цифровое путешествие · 01 / 04', title: 'NIPPON<br>WORLD', subtitle: '日本 — между тишиной сада и ритмом большого города.', cta: 'Начать путешествие', note: 'От северных снегов до островов юга', scene: 'Сцена: у подножия Фудзи', scroll: 'Листайте, чтобы исследовать', imageAlt: 'Традиционный переулок Киото в мягком вечернем свете' },
     intro: { overline: 'Почувствуйте место', title: 'Страна, которая меняется<br>с каждым поворотом.', body: 'Утро начинается с тишины храма. Вечер растворяется в огнях переулка. Япония — не один маршрут, а сотни способов увидеть мир чуть внимательнее.', marker: '34°59′ с. ш. · 135°46′ в. д.', link: 'Найти своё время года', imageAlt: 'Свет пробивается через бамбуковую рощу в Киото' },
     seasons: { overline: 'Календарь впечатлений', title: 'Япония в своём сезоне', body: 'Выберите время — и посмотрите, куда ведёт дорога.', spring: 'Весна', summer: 'Лето', autumn: 'Осень', winter: 'Зима', seasonTag: 'Сезонный маршрут', explore: 'Исследовать маршрут', imageAlt: 'Сезонный пейзаж Японии', place: 'Рекомендуемое направление', fact: 'Лучшее время для прогулки', tabLabel: 'Время года' },
@@ -44,7 +44,7 @@ export const locales = {
   },
   en: {
     code: 'en', name: 'English', metaTitle: 'NIPPON WORLD — Japan, experienced from within', metaDescription: 'An independent digital journey through Japan: places, seasons, culture, and a route of your own.',
-    nav: { discover: 'Discover Japan', culture: 'Culture', plan: 'My journey', search: 'Search the site', menu: 'Open menu', close: 'Close', primary: 'Primary navigation', language: 'Site language', skip: 'Skip to content', noResults: 'No matching places or stories.' },
+    nav: { discover: 'Discover Japan', culture: 'Culture', anime: 'Anime', community: 'Community', plan: 'My journey', search: 'Search the site', menu: 'Open menu', close: 'Close', primary: 'Primary navigation', language: 'Site language', skip: 'Skip to content', noResults: 'No matching places or stories.' },
     hero: { eyebrow: 'A digital journey · 01 / 04', title: 'NIPPON<br>WORLD', subtitle: '日本 — between the stillness of a garden and the rhythm of a city.', cta: 'Begin the journey', note: 'From northern snow to southern islands', scene: 'Scene: at the foot of Fuji', scroll: 'Scroll to explore', imageAlt: 'A traditional Kyoto lane in the soft evening light' },
     intro: { overline: 'Feel the place', title: 'A country that changes<br>with every turn.', body: 'Morning begins in the quiet of a temple. Evening dissolves into the glow of a side street. Japan is not one route, but a hundred ways to see the world more attentively.', marker: '34°59′ N · 135°46′ E', link: 'Find your season', imageAlt: 'Light filtering through a bamboo grove in Kyoto' },
     seasons: { overline: 'A calendar of moments', title: 'Japan in its season', body: 'Choose a time of year and see where the road leads.', spring: 'Spring', summer: 'Summer', autumn: 'Autumn', winter: 'Winter', seasonTag: 'Seasonal route', explore: 'Explore the route', imageAlt: 'A seasonal landscape in Japan', place: 'A place to begin', fact: 'Best time to wander', tabLabel: 'Season' },
@@ -87,7 +87,7 @@ export const locales = {
   },
   ja: {
     code: 'ja', name: '日本語', metaTitle: 'NIPPON WORLD — 日本を、内側から旅する', metaDescription: '日本の街、季節、文化をめぐるデジタルジャーニー。自分だけの旅を見つけましょう。',
-    nav: { discover: '日本を知る', culture: '文化', plan: '旅のプラン', search: 'サイト内検索', menu: 'メニューを開く', close: '閉じる', primary: 'メインナビゲーション', language: '表示言語', skip: '本文へ移動', noResults: '場所や記事が見つかりません。' },
+    nav: { discover: '日本を知る', culture: '文化', anime: 'アニメ', community: 'コミュニティ', plan: '旅のプラン', search: 'サイト内検索', menu: 'メニューを開く', close: '閉じる', primary: 'メインナビゲーション', language: '表示言語', skip: '本文へ移動', noResults: '場所や記事が見つかりません。' },
     hero: { eyebrow: 'デジタルジャーニー · 01 / 04', title: 'NIPPON<br>WORLD', subtitle: '日本 — 庭の静けさと、街のリズムのあいだ。', cta: '旅をはじめる', note: '北の雪景色から、南の島々まで', scene: '富士のふもとの風景', scroll: 'スクロールして旅する', imageAlt: '夕暮れのやわらかな光に包まれた京都の路地' },
     intro: { overline: '場所を感じる', title: '角を曲がるたび、<br>表情が変わる国。', body: '朝は寺の静けさから始まり、夜は路地の灯りに溶けていく。日本はひとつのルートではなく、世界を少し丁寧に見るための無数の方法です。', marker: '北緯 34°59′ · 東経 135°46′', link: '季節を選ぶ', imageAlt: '京都の竹林に差し込む光' },
     seasons: { overline: '季節のカレンダー', title: '季節の日本へ', body: '季節を選んで、その先の旅を見つけましょう。', spring: '春', summer: '夏', autumn: '秋', winter: '冬', seasonTag: '季節のルート', explore: 'ルートを見る', imageAlt: '日本の季節の風景', place: 'おすすめの場所', fact: '散策におすすめの時期', tabLabel: '季節' },
