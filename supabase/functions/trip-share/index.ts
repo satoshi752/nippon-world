@@ -31,7 +31,7 @@ function validPayload(value: unknown): Record<string, unknown> | null {
     ? [...new Set(input.route.filter((id): id is string => typeof id === "string" && cityIds.has(id)))].slice(0, 9) : [];
   const places = Array.isArray(input.places)
     ? [...new Set(input.places.filter((item): item is string => typeof item === "string" &&
-      /^(tokyo|kyoto|osaka|sapporo|kamakura|kobe|nara|hiroshima|fukuoka)-[0-2]$/.test(item)))].slice(0, 27) : [];
+      /^(?:(?:tokyo|kyoto|osaka|sapporo|kamakura|kobe|nara|hiroshima|fukuoka)-[0-2]|spot:(?:tokyo|kyoto|osaka|sapporo|kamakura|kobe|nara|hiroshima|fukuoka):[a-z0-9-]{1,64})$/.test(item)))].slice(0, 36) : [];
   const checks = Array.isArray(input.checks)
     ? [...new Set(input.checks.filter((item): item is number => Number.isInteger(item) && item >= 0 && item < 50))].slice(0, 50) : [];
   const currency = typeof input.currency === "string" && currencies.has(input.currency) ? input.currency : "JPY";
@@ -39,6 +39,32 @@ function validPayload(value: unknown): Record<string, unknown> | null {
   const days = typeof input.days === "number" && Number.isFinite(input.days) ? Math.min(60, Math.max(1, Math.round(input.days))) : 7;
   const payload = { version: 1, route, places, checks, currency, rate, days };
   return new TextEncoder().encode(JSON.stringify(payload)).length <= 8192 ? payload : null;
+}
+
+function mergeTripPayload(baseValue: unknown, localValue: unknown, remoteValue: unknown) {
+  const base = validPayload(baseValue) || validPayload({})!;
+  const local = validPayload(localValue) || validPayload({})!;
+  const remote = validPayload(remoteValue) || validPayload({})!;
+  const merged: Record<string, unknown> = { version: 1 };
+  const conflicts: string[] = [];
+  for (const key of ["route", "places", "checks"]) {
+    const before = base[key] as unknown[];
+    const ours = local[key] as unknown[];
+    const theirs = remote[key] as unknown[];
+    const localChanged = JSON.stringify(ours) !== JSON.stringify(before);
+    const remoteChanged = JSON.stringify(theirs) !== JSON.stringify(before);
+    if (localChanged && remoteChanged) {
+      merged[key] = [...new Set([...ours, ...theirs])];
+      if (JSON.stringify(ours) !== JSON.stringify(theirs)) conflicts.push(key);
+    } else merged[key] = localChanged ? ours : theirs;
+  }
+  for (const key of ["currency", "rate", "days"]) {
+    const localChanged = local[key] !== base[key];
+    const remoteChanged = remote[key] !== base[key];
+    if (localChanged && remoteChanged && local[key] !== remote[key]) conflicts.push(key);
+    merged[key] = localChanged ? local[key] : remote[key];
+  }
+  return { payload: validPayload(merged)!, conflicts };
 }
 
 Deno.serve(async (request: Request) => {
@@ -91,11 +117,22 @@ Deno.serve(async (request: Request) => {
   if (action === "update") {
     const payload = validPayload(body.payload);
     if (!payload) return json({ error: "Invalid trip data." }, 400, origin);
-    const response = await fetch(endpoint, { method: "PATCH", headers, body: JSON.stringify({ payload, updated_at: new Date().toISOString(), expires_at: expiresAt }) });
-    if (!response.ok) return json({ error: "Could not sync this trip." }, 502, origin);
-    const rows = await response.json();
-    if (!rows[0]) return json({ error: "This trip link has expired." }, 404, origin);
-    return json(rows[0], 200, origin);
+    const basePayload = body.base_payload ? validPayload(body.base_payload) : null;
+    for (let attempt = 0; attempt < 4; attempt++) {
+      const currentResponse = await fetch(endpoint, { headers });
+      if (!currentResponse.ok) return json({ error: "Could not load this trip for syncing." }, 502, origin);
+      const currentRows = await currentResponse.json();
+      const current = currentRows[0];
+      if (!current || Date.parse(current.expires_at) <= Date.now()) return json({ error: "This trip link has expired." }, 404, origin);
+      const merge = basePayload ? mergeTripPayload(basePayload, payload, current.payload) : { payload, conflicts: [] };
+      const conditionalEndpoint = `${endpoint}&updated_at=eq.${encodeURIComponent(current.updated_at)}`;
+      const nextUpdatedAt = new Date(Math.max(Date.now(), Date.parse(current.updated_at) + 1)).toISOString();
+      const response = await fetch(conditionalEndpoint, { method: "PATCH", headers, body: JSON.stringify({ payload: merge.payload, updated_at: nextUpdatedAt, expires_at: expiresAt }) });
+      if (!response.ok) return json({ error: "Could not sync this trip." }, 502, origin);
+      const rows = await response.json();
+      if (rows[0]) return json({ ...rows[0], merged: JSON.stringify(merge.payload) !== JSON.stringify(payload), conflicts: merge.conflicts }, 200, origin);
+    }
+    return json({ error: "The trip changed at the same time. Please retry sync." }, 409, origin);
   }
   return json({ error: "Unknown action." }, 400, origin);
 });
